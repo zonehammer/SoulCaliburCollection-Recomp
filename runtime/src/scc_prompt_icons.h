@@ -1,15 +1,17 @@
-// SoulCalibur Collection's button pictures, drawn again: sharper for an Xbox pad, and for a
-// PlayStation pad or the keyboard and mouse. Plain functions with no runtime dependencies but the
-// letters' font, so they can be tried without the game (tools/button_sheet.cpp).
+// SoulCalibur IV's and V's button pictures, drawn again: sharper for an Xbox pad, and for a
+// PlayStation pad or the keyboard. Plain functions with no runtime dependencies but the letters'
+// font, so they can be tried without the games (tools/button_sheet.cpp).
 //
-// The game writes its buttons with two fonts of symbols, UI_Fonts.font_Xbox_Controller in the
-// menus and font_xbox_HUD in play. Each has one 256 x 256 picture (A8R8G8B8, in Startup_*.xxx),
-// recognised by a hash of its contents (LinearBlocks in prompts.cpp). Every button has its box on
-// it, and the text leaves as much room as the box is wide, so all drawings keep to those boxes.
-// What isn't a button (the two soldiers) stays as the game has it.
-//   Menu   rings of colour round a black glossy middle, cream enamel plates, steel sticks
-//   Hud    the four buttons in their places with one lit, flat white plates, sticks from the side
-// Everything is drawn in the picture's own pixels, from the middle of the box.
+// Both games have the same 192 x 192 picture of buttons (DXT5), and V a second one of 256 x 144
+// with the triggers, stick clicks, Start and Back. They are recognised by a hash of their contents
+// (LinearBlocks in prompts.cpp). A picture's red, green and blue are how much is there, its alpha
+// how light it is; the games give it its colour: white, or for A, B, X and Y a palette of its own
+// (256 x 32, DXT1: dark to light green, red, blue, orange). For the PlayStation signs and the keys
+// the palettes are replaced as well (Palette).
+//
+// Drawn in the materials the games use: glossy glass for the four buttons, worn steel plates with
+// white letters in a dark outline for the rest. The console's own logo is a plain controller here.
+// Everything is drawn in the picture's own pixels, from the middle of its cell.
 #pragma once
 #include "scc_letters.h"
 #include "prompt_art.h"
@@ -28,25 +30,23 @@ namespace scc::icons
     using prompt_art::Seg;
 
     enum class Style { Xbox, PlayStation, Keyboard };
-    enum class Sheet { None, Menu, Hud };
-    constexpr int kSide = 256;
+    enum class Sheet { None, Pad, More };
 
-    // pad: the button. L / R: a stick; LUP / RUP: pushed forward.
+    // pad: the button. DPAD: all ways; P1 - P4: which controller.
     struct Button { const char* pad; int x, y, w, h; };
-    inline constexpr Button kMenu[] = {
-        { "X", 7, 6, 38, 38 }, { "Y", 49, 6, 38, 38 }, { "A", 90, 6, 38, 38 }, { "B", 132, 6, 38, 38 },
-        { "LB", 6, 49, 60, 25 }, { "RB", 66, 49, 60, 25 }, { "LT", 6, 82, 34, 41 }, { "RT", 45, 82, 35, 41 },
-        { "L", 82, 77, 51, 51 }, { "R", 133, 77, 51, 51 },
-        { "DPAD_UP", 11, 127, 29, 34 }, { "DPAD_RIGHT", 52, 132, 31, 29 }, { "DPAD_DOWN", 92, 132, 30, 34 }, { "DPAD_LEFT", 127, 132, 34, 29 },
-        { "BACK", 158, 170, 43, 41 }, { "START", 203, 170, 47, 41 },
+    inline constexpr int kPadSide = 192, kMoreW = 256, kMoreH = 144;
+    inline constexpr Button kPad[] = {
+        { "A", 0, 0, 64, 32 }, { "B", 64, 0, 64, 32 }, { "X", 128, 0, 64, 32 },
+        { "Y", 0, 32, 64, 32 }, { "LB", 64, 32, 64, 32 }, { "RB", 128, 32, 64, 32 },
+        { "L", 0, 64, 64, 32 }, { "R", 64, 64, 64, 32 }, { "GUIDE", 128, 64, 64, 32 },
+        { "DPAD_UDLR", 0, 96, 64, 32 }, { "DPAD_UD", 64, 96, 64, 32 }, { "DPAD_LR", 128, 96, 64, 32 },
+        { "DPAD_U", 0, 128, 64, 32 }, { "DPAD_D", 64, 128, 64, 32 }, { "DPAD_L", 128, 128, 64, 32 },
+        { "DPAD_R", 0, 160, 64, 32 }, { "DPAD_", 64, 160, 64, 32 },
     };
-    inline constexpr Button kHud[] = {
-        { "X", 1, 14, 52, 45 }, { "Y", 56, 6, 45, 51 }, { "A", 106, 6, 45, 51 }, { "B", 156, 14, 52, 45 },
-        { "LB", 5, 67, 48, 19 }, { "RB", 61, 67, 48, 19 }, { "LT", 115, 66, 29, 34 }, { "RT", 149, 66, 29, 34 },
-        { "DPAD_UP", 2, 112, 40, 40 }, { "DPAD_RIGHT", 48, 112, 40, 40 }, { "DPAD_LEFT", 95, 112, 40, 40 },
-        { "BACK", 161, 110, 38, 37 }, { "START", 206, 110, 42, 37 },
-        { "L", 5, 167, 44, 42 }, { "R", 5, 211, 44, 43 }, { "LTHUMB", 54, 206, 46, 47 }, { "RTHUMB", 103, 206, 46, 47 },
-        { "LUP", 149, 194, 52, 59 }, { "RUP", 202, 194, 52, 60 },
+    inline constexpr Button kMore[] = {
+        { "LT", 0, 0, 64, 48 }, { "RT", 64, 0, 64, 48 }, { "LTHUMB", 128, 0, 64, 48 }, { "RTHUMB", 192, 0, 64, 48 },
+        { "START", 0, 48, 64, 48 }, { "BACK", 64, 48, 64, 48 }, { "P1", 128, 48, 64, 48 }, { "P2", 192, 48, 64, 48 },
+        { "P3", 0, 96, 64, 48 }, { "P4", 64, 96, 64, 48 },
     };
 
     struct Canvas
@@ -224,92 +224,15 @@ namespace scc::icons
         return m;
     }
 
-    // ---- The game's materials ----
-    struct Colour { float r, g, b; };
-    inline Colour Face(char pad, bool ps)
-    {
-        static const Colour k[2][4] = {
-            { { 74, 142, 30 }, { 222, 6, 6 }, { 62, 108, 196 }, { 255, 146, 4 } },          // the game's rings
-            { { 132, 170, 236 }, { 236, 74, 74 }, { 226, 134, 192 }, { 78, 208, 168 } },    // PlayStation signs
-        };
-        return k[ps][pad == 'A' ? 0 : pad == 'B' ? 1 : pad == 'X' ? 2 : 3];
-    }
     // Soft edge: 1 inside, 0 outside, over a pixel of the game's picture.
     inline float In(float d, float soft = 0.35f) { return 1 - Step(-soft, soft, d); }
-    inline void Letters(Ink& p, const Mark& m, float x, float y, Colour c, float edge = 0, Colour e = { 0, 0, 0 })
+    inline void Grey(Ink& p, float v, float a) { p.Over(v, v, v, a); }
+    inline void Letters(Ink& p, const Mark& m, float x, float y, float v, float edge = 0)
     {
         const float d = m.Dist(x, y);
         if (edge > 0)
-            p.Over(e.r, e.g, e.b, In(d - edge, 0.7f) * 0.8f);
-        p.Over(c.r, c.g, c.b, In(d));
-    }
-    // A menu button: a coloured ring round black glass.
-    inline void Glass(Ink& p, float x, float y, float r, Colour c)
-    {
-        const float d = std::hypot(x, y);
-        p.Over(0, 0, 0, (1 - Step(r - 0.5f, r + 1.6f, d)) * 0.75f);
-        const float k = Mix(1.12f, 0.80f, std::clamp(y / r * 0.5f + 0.5f, 0.0f, 1.0f));
-        p.Over(std::min(c.r * k, 255.0f), std::min(c.g * k, 255.0f), std::min(c.b * k, 255.0f), In(d - r));
-        const float in = r * 0.80f, v = 8 + 46 * Step(0.35f, 1.0f, y / in) * (1 - d / in) + 40 * Step(0.25f, 0.95f, -y / in) * Step(in, in * 0.55f, d);
-        p.Over(v, v, v, In(d - in, 0.6f));
-    }
-    // Cream enamel (menus) or flat white (in play); d: how far outside its shape, up: 0 its top, 1 its foot.
-    inline void Enamel(Ink& p, float d, float up, bool hud)
-    {
-        if (hud)
-        {
-            p.Over(20, 20, 20, (1 - Step(-0.4f, 1.4f, d)) * 0.55f);
-            const float v = Mix(250, 228, up);
-            p.Over(v, v, v, In(d));
-            return;
-        }
-        p.Over(30, 29, 24, (1 - Step(-0.6f, 1.5f, d)) * 0.8f);
-        p.Over(148, 145, 126, In(d));
-        const float v = Mix(1.0f, 0.80f, Step(0.1f, 1.0f, up));
-        p.Over(250 * v, 249 * v, 232 * v, 1 - Step(-3.4f, -0.8f, d));
-    }
-    inline Colour EnamelInk(bool hud) { return hud ? Colour{ 66, 62, 56 } : Colour{ 38, 38, 36 }; }
-    // Brushed steel, the top of a stick.
-    inline void Steel(Ink& p, float x, float y, float rx, float ry, bool rivets)
-    {
-        const float d = std::hypot(x / rx, y / ry);
-        p.Over(14, 14, 14, (1 - Step(0.97f, 1.09f, d)) * 0.85f);
-        const float up = std::clamp(y / ry * 0.5f + 0.5f, 0.0f, 1.0f);
-        float v = Mix(176, 104, up);
-        if (d > 0.88f)
-            v = Mix(214, 74, up);
-        p.Over(v, v, v, In((d - 1) * rx));
-        if (rivets)
-            for (int i = 0; i < 4; i++)
-            {
-                const float qx = (x / rx - (i == 0 ? -0.72f : i == 1 ? 0.72f : 0)) * rx, qy = (y / ry - (i == 2 ? -0.72f : i == 3 ? 0.72f : 0)) * ry, q = std::hypot(qx, qy);
-                p.Over(64, 64, 64, In(q - 1.7f, 0.5f)), p.Over(198, 198, 198, In(std::hypot(qx + 0.3f, qy + 0.4f) - 0.8f, 0.5f));
-            }
-    }
-    // A stick from the side: its foot and neck, then its top at y = top.
-    inline void Stick(Ink& p, float x, float y, float r, float top, float foot)
-    {
-        const float side = std::clamp(x / r * 0.5f + 0.5f, 0.0f, 1.0f);
-        p.Over(10, 10, 10, In((std::hypot(x / (r * 1.06f), (y - foot) / (r * 0.62f)) - 1) * r * 0.62f, 0.8f) * 0.9f);
-        const float neck = std::max(std::fabs(x) - r * 0.76f, std::max(top - y, y - foot - std::sqrt(std::max(0.0f, 1 - x * x / (r * r * 0.578f))) * r * 0.40f));
-        const float v = 40 + 104 * Step(0.05f, 0.40f, side) * (1 - Step(0.52f, 0.98f, side));
-        p.Over(v, v, v, In(neck));
-        Steel(p, x, y - top, r, r * 0.86f, true);
-    }
-    // A mouse in the same material, the button meant in red (0 left, 1 right, 2 the wheel, -1 none).
-    inline void Mouse(Ink& p, float x, float y, float hy, int button, bool hud)
-    {
-        const float hx = hy * 0.70f, split = -hy * 0.14f, line = std::max(0.45f, hy * 0.035f);
-        const float d = RoundBox(x, y, hx, hy, hx * 0.92f);
-        Enamel(p, d, y / hy * 0.5f + 0.5f, hud);
-        const float inside = In(d + 1.0f), wheel = RoundBox(x, y + hy * 0.52f, hy * 0.13f, hy * 0.24f, hy * 0.13f);
-        if (button == 0 || button == 1)
-            p.Over(196, 22, 14, inside * In(y - split) * In(button == 0 ? x : -x));
-        const Colour c = EnamelInk(hud);
-        p.Over(c.r, c.g, c.b, inside * std::max(In(std::fabs(y - split) - line), In(std::fabs(x) - line) * In(y - split)));
-        p.Over(c.r, c.g, c.b, In(wheel - line * 1.6f));
-        const Colour w = button == 2 ? Colour{ 214, 26, 16 } : Colour{ 226, 226, 216 };
-        p.Over(w.r, w.g, w.b, In(wheel));
+            Grey(p, 14, In(d - edge, 0.6f) * 0.95f);
+        Grey(p, v, In(d));
     }
     // An arrow head pointing up, its tip at top, down to foot.
     inline float ArrowUp(float x, float y, float top, float foot, float half)
@@ -317,236 +240,296 @@ namespace scc::icons
         return std::max(y - foot, (std::fabs(x) * (foot - top) - (y - top) * half) / std::hypot(foot - top, half));
     }
 
+    // ---- The games' materials (0 - 255: how light) ----
+    // Glass: a dark rim, light coming through at the foot, a white shine at the top.
+    // dim: for a coloured sign, all of it stays in the palette's grey half (Ramp).
+    inline void Orb(Ink& p, float x, float y, float r, bool dim)
+    {
+        const float d = std::hypot(x, y), in = r * 0.88f;
+        Grey(p, 6, In(d - r, 0.5f));
+        const float k = std::clamp(d / in, 0.0f, 1.0f);
+        float v = dim ? Mix(66, 22, k * k) : Mix(150, 74, k * k);
+        v += (dim ? 34 : 70) * Step(0.25f, 0.95f, y / in) * Step(1.0f, 0.62f, k);
+        Grey(p, v, In(d - in, 0.6f));
+        const float s = std::hypot(x / (in * 0.66f), (y + in * 0.55f) / (in * 0.36f));
+        Grey(p, dim ? 108 : 250, (1 - Step(0.35f, 1.05f, s)) * (dim ? 0.75f : 0.92f));
+    }
+    // Steel; d: how far outside its shape, up: 0 its top, 1 its foot. key: darker, as a key.
+    inline void Plate(Ink& p, float d, float up, bool key)
+    {
+        Grey(p, 8, In(d, 0.5f));
+        const float v = key ? Mix(104, 50, Step(0, 1, up)) : Mix(178, 84, Step(0, 1, up));
+        Grey(p, v, In(d + 1.3f, 0.5f));
+        Grey(p, key ? 176 : 222, In(d + 1.3f, 0.5f) * Step(-3.1f, -1.9f, d) * Step(0.75f, 0.1f, up) * 0.85f);   // its lit upper edge
+    }
+    // The top of a stick, seen from a little above.
+    inline void Stick(Ink& p, float x, float y, float rx, float ry)
+    {
+        const float d = std::hypot(x / rx, y / ry), up = std::clamp(y / ry * 0.5f + 0.5f, 0.0f, 1.0f);
+        Grey(p, 8, In((d - 1) * ry, 0.5f));
+        Grey(p, Mix(150, 60, up), In((d - 1) * ry + 1.1f, 0.5f));
+        const float e = std::hypot(x / (rx * 0.80f), (y + ry * 0.06f) / (ry * 0.76f));
+        Grey(p, Mix(48, 104, up), In((e - 1) * ry, 0.7f));
+    }
+    // A plain controller, in the place of the console's logo.
+    inline float PadShape(float x, float y, float s)
+    {
+        const float ax = std::fabs(x);
+        const float grip = prompt_art::SegDist(ax, y, { 7.2f * s, -1.0f * s, 9.4f * s, 5.0f * s }) - 3.2f * s;
+        return std::min(RoundBox(x, y + 1.6f * s, 9.4f * s, 4.4f * s, 4.0f * s), grip);
+    }
+    inline void Controller(Ink& p, float x, float y, float s)
+    {
+        const float d = PadShape(x, y, s);
+        Grey(p, 10, In(d - 1.2f, 0.6f)), Grey(p, 226, In(d));
+        const float cx = x + 5.0f * s, cy = y + 2.2f * s;
+        Grey(p, 30, In(std::min(RoundBox(cx, cy, 2.5f * s, 0.8f * s, 0.1f), RoundBox(cx, cy, 0.8f * s, 2.5f * s, 0.1f))));
+        for (int i = 0; i < 4; i++)
+            Grey(p, 30, In(std::hypot(x - 5.0f * s - (i == 0 ? -1.9f : i == 1 ? 1.9f : 0) * s, cy - (i == 2 ? -1.9f : i == 3 ? 1.9f : 0) * s) - 0.95f * s));
+    }
+
     // What the pad's button is on the keyboard or mouse; false: nothing.
     using Keys = std::function<bool(const char* pad, Label& label)>;
 
-    inline bool Ends(const std::string& a, const char* end) { const size_t n = std::strlen(end); return a.size() >= n && !a.compare(a.size() - n, n, end); }
-
-    // One button in its box; empty: it stays as it is.
-    inline Canvas Draw(const Button& b, bool hud, Style style, int scale, const Keys& keys)
+    // One button in its cell, colour and lightness as described at the top.
+    inline Canvas Draw(const Button& b, Style style, int scale, const Keys& keys)
     {
         const std::string pad = b.pad;
-        const int w = b.w * scale, h = b.h * scale;
-        const float s = float(scale), cx = b.w / 2.0f, cy = b.h / 2.0f;
-        const bool ps = style == Style::PlayStation, right = pad[0] == 'R';
-        const bool face = pad.size() == 1 && std::strchr("ABXY", pad[0]), dpad = pad.rfind("DPAD_", 0) == 0;
-        const bool stick = pad == "L" || pad == "R" || Ends(pad, "THUMB") || Ends(pad, "UP") && !dpad;
+        const float s = float(scale), cx = b.w / 2.0f, cy = b.h / 2.0f - 0.5f;
+        const bool ps = style == Style::PlayStation, key = style == Style::Keyboard, right = pad[0] == 'R';
         auto paint = [&](auto&& f) {
-            return Paint(w, h, s, [&](float x, float y) { Ink p; f(p, x - cx, y - cy); return p; });
+            Canvas c = Paint(b.w * scale, b.h * scale, s, [&](float x, float y) { Ink p; f(p, x - cx, y - cy); return p; });
+            for (size_t i = 0; i + 3 < c.px.size(); i += 4)
+            {
+                const uint8_t light = c.px[i], there = c.px[i + 3];
+                c.px[i] = c.px[i + 1] = c.px[i + 2] = there, c.px[i + 3] = light;
+            }
+            return c;
         };
+        const float tall = b.h > 32 ? 14.5f : 13.0f;
 
-        if (style == Style::Keyboard)
+        if (pad.rfind("DPAD_", 0) == 0)
         {
-            Label l;
-            if (keys(pad == "L" ? "MOVE" : pad == "R" || pad == "RUP" ? "LOOK" : pad == "LUP" ? "MOVE_UP" : b.pad, l))
-            {
-                const float room = std::min(cx, cy) - 1.5f;
-                if (l.kind == Label::Kind::Mouse)
-                    return paint([&](Ink& p, float x, float y) {
-                        const float up = pad == "RUP" ? 9.0f : 0.0f;
-                        Mouse(p, x, y - up * 0.75f, std::min(room, 21.0f) - up * 0.55f, l.mouseButton, hud);
-                        if (up > 0)
-                        {
-                            const float d = ArrowUp(x, y, -cy + 2, -cy + 12, 12);
-                            p.Over(20, 20, 20, In(d - 1.3f, 0.6f) * 0.8f), p.Over(240, 240, 232, In(d));
-                        }
-                    });
-                const bool one = l.text.size() == 1, arrow = one && std::strchr("<>^v", l.text[0]);
-                const float hy = std::min(room, hud ? 14.0f : 13.5f), hx = one ? std::min(cx - 1.5f, hy * 1.04f) : std::min(cx - 1.5f, hy * (l.text.size() > 3 ? 1.9f : 1.6f));
-                const Mark m = Words(l.text, 2 * hx - 7, arrow ? hy * 0.95f : one ? hy * 1.12f : hy * 0.92f);
-                // In play the boxes hang at different heights; a key stands level with the words.
-                const float level = !hud ? 0.0f : pad == "LUP" ? 6.0f : pad == "A" || pad == "Y" ? 3.0f : dpad ? -4.0f : 0.0f;
-                return paint([&](Ink& p, float x, float y) {
-                    y -= level;
-                    Enamel(p, RoundBox(x, y, hx, hy, 3.6f), y / hy * 0.5f + 0.5f, hud);
-                    Letters(p, m, x, y, EnamelInk(hud));
-                });
-            }
-        }
-        if (face)
-        {
-            const char f = pad[0];
-            const Colour c = Face(f, ps);
-            if (!hud)
-            {
-                const Mark m = ps ? Sign(f, 9.0f) : Words(pad, 22, 17.5f);
-                return paint([&](Ink& p, float x, float y) {
-                    Glass(p, x, y, 17.4f, ps ? Colour{ 122, 122, 116 } : c);
-                    Letters(p, m, x, y, ps ? c : Colour{ 212, 212, 208 }, 1.2f, { 60, 60, 60 });
-                });
-            }
-            // In play: all four, with this one lit.
-            const float far = 13.6f;
-            const Mark m = ps ? Sign(f, 6.6f) : Words(pad, 16, 13.5f);
-            const float ox = f == 'X' ? -11.4f : f == 'B' ? 11.4f : 0, oy = f == 'Y' ? -11.0f : f == 'A' ? 11.0f : 0;   // the middle of the four is off the box's
+            const std::string ways = pad.substr(5);
             return paint([&](Ink& p, float x, float y) {
-                const float lx = x - (f == 'X' ? -12.0f : f == 'B' ? 12.0f : 0), ly = y - (f == 'Y' ? -11.6f : f == 'A' ? 11.6f : 0);
-                for (char o : { 'A', 'B', 'X', 'Y' })
-                    if (o != f)
-                    {
-                        const float mx = -ox * 0.42f + (o == 'X' ? -far : o == 'B' ? far : 0), my = -oy * 0.42f + (o == 'Y' ? -far : o == 'A' ? far : 0);
-                        const float d = std::fabs(std::hypot(x - mx, y - my) - 6.0f) - 1.0f;
-                        p.Over(20, 20, 20, In(d - 0.8f, 0.7f) * 0.35f), p.Over(150, 150, 150, In(d) * 0.75f);
-                    }
-                const float d = std::hypot(lx, ly);
-                p.Over(16, 16, 16, In(d - 13.0f, 0.8f) * 0.9f);
-                p.Over(ps ? 190 : c.r, ps ? 190 : c.g, ps ? 186 : c.b, In(std::fabs(d - 11.6f) - 1.3f));
-                Letters(p, m, lx, ly, ps ? c : Colour{ 255, 255, 255 });
-            });
-        }
-        if (dpad)
-        {
-            const char way = pad[5];
-            return paint([&](Ink& p, float x, float y) {
-                const float r = hud ? 19.0f : 14.0f;
-                if (!hud)   // the menus' boxes keep the cross off their middle
-                    x += b.w > 33 ? 2.4f * (way == 'L' ? -1 : 1) : 0, y += b.h > 33 ? 2.4f * (way == 'U' ? -1 : 1) : 0;
-                if (hud)
+                const float arm = key ? 11.0f : 13.0f, half = 4.4f;
+                if (key)
+                    Plate(p, RoundBox(x, y, 14.5f, 14.5f, 3.6f), y / 29 + 0.5f, true);
+                else
                 {
-                    const float d = std::hypot(x, y);
-                    p.Over(24, 24, 24, In(d - r, 0.8f) * 0.72f);
+                    Orb(p, x, y, 15.0f, true);
+                    const float d = std::min(RoundBox(x, y, half, arm, 1.2f), RoundBox(x, y, arm, half, 1.2f));
+                    Grey(p, 8, In(d - 0.9f, 0.6f) * 0.9f), Grey(p, Mix(96, 58, std::clamp(y / arm * 0.5f + 0.5f, 0.0f, 1.0f)), In(d));
                 }
-                const float arm = hud ? 17.0f : 13.6f, half = hud ? 5.2f : 4.6f;
-                const float d = std::min(RoundBox(x, y, half, arm, 1.4f), RoundBox(x, y, arm, half, 1.4f));
-                p.Over(16, 16, 15, In(d - 1.1f, 0.6f) * 0.95f);
-                const float v = Mix(116, 82, std::clamp(y / arm * 0.5f + 0.5f, 0.0f, 1.0f)) - 40 * (1 - Step(1.0f, half * 1.5f, std::hypot(x, y)));
-                p.Over(v, v, v, In(d));
                 for (char o : { 'U', 'D', 'L', 'R' })
                 {
+                    if (ways.find(o) == std::string::npos)
+                        continue;
                     const float ax = o == 'U' ? x : o == 'D' ? -x : y, ay = o == 'U' ? y : o == 'D' ? -y : o == 'L' ? x : -x;
-                    const float a = ArrowUp(ax, ay, -arm + 1.6f, -arm + 1.6f + half * 1.35f, half * 0.86f);
-                    if (o == way)
-                    {
-                        p.Over(255, 250, 226, (1 - Step(0, 3.4f, a)) * 0.45f);
-                        p.Over(255, 253, 240, In(a - 0.5f));
-                    }
-                    else
-                        p.Over(146, 146, 142, In(a) * 0.75f);
+                    const float a = ArrowUp(ax, ay, -arm + 0.4f, -arm + 6.2f, 4.6f);
+                    Grey(p, 6, In(a - 1.0f, 0.6f) * 0.9f), Grey(p, 255, In(a));
                 }
             });
         }
-        if (stick)
+        if (pad == "GUIDE")
+            return paint([&](Ink& p, float x, float y) { Controller(p, x, y, 1.12f); });
+        if (pad[0] == 'P')   // the four quarters round the logo, the controller's own one lit
         {
-            const bool press = Ends(pad, "THUMB"), push = Ends(pad, "UP");
-            const Mark m = Words(std::string(1, pad[0]) + (press && ps ? "3" : ""), press || push ? 17.0f : 24.0f, press ? 11.5f : push ? 9.5f : hud ? 14.0f : 20.0f);
-            if (!hud)
-                return paint([&](Ink& p, float x, float y) {
-                    Steel(p, x, y, 20.4f, 20.4f, true);
-                    Letters(p, m, x, y, { 255, 255, 255 }, 1.2f, { 40, 40, 40 });
-                });
+            const int n = pad[1] - '1';
+            const Mark m = Words(pad.substr(1), 14, 13);
             return paint([&](Ink& p, float x, float y) {
-                const float r = press ? 17.0f : push ? 16.0f : 19.2f, top = press ? 3.0f : push ? 3.0f : -3.6f, foot = press ? 12.5f : push ? 18.0f : 9.5f;
-                Stick(p, x, y, r, top, foot);
-                Letters(p, m, x, y - top, { 255, 255, 255 }, 1.1f, { 50, 50, 50 });
-                if (press)   // a red arrow down on it
-                {
-                    const float d = ArrowUp(x, -y, -(-cy + 14.5f), cy - 2, 12);
-                    p.Over(20, 8, 8, In(d - 1.4f, 0.6f) * 0.9f), p.Over(Mix(238, 176, std::clamp((y + cy) / 14, 0.0f, 1.0f)), 8, 8, In(d));
-                }
-                if (push)    // a white one the way it goes
-                {
-                    const float d = ArrowUp(x, y, -cy + 2, -cy + 16, 22);
-                    p.Over(20, 20, 20, In(d - 1.4f, 0.6f) * 0.9f), p.Over(244, 244, 236, In(d));
-                }
+                Orb(p, x, y, 13.5f, true);
+                Letters(p, m, x, y, 255, 1.2f);
+                const float d = std::hypot(x, y), gap = std::min(std::fabs(x), std::fabs(y));
+                const bool mine = (x > 0) == (n & 1) && (y > 0) == (n >= 2);
+                const float q = std::max(std::fabs(d - 18.6f) - 2.4f, 2.2f - gap);
+                Grey(p, 6, In(q - 1.0f, 0.6f) * 0.9f), Grey(p, mine ? 255 : 54, In(q));
             });
         }
-        if (pad == "BACK" || pad == "START")
+        if (key)
+        {
+            Label l;
+            if (keys(pad == "L" ? "MOVE" : pad == "R" ? "LOOK" : b.pad, l))
+            {
+                if (l.kind == Label::Kind::Mouse)
+                    return paint([&](Ink& p, float x, float y) {
+                        const float hy = tall, hx = hy * 0.70f, split = -hy * 0.14f, line = 0.55f;
+                        const float d = RoundBox(x, y, hx, hy, hx * 0.92f), in = In(d + 1.6f);
+                        Plate(p, d, y / hy * 0.5f + 0.5f, false);
+                        if (l.mouseButton == 0 || l.mouseButton == 1)
+                            Grey(p, 255, in * In(y - split) * In(l.mouseButton == 0 ? x : -x));
+                        Grey(p, 14, in * std::max(In(std::fabs(y - split) - line), In(std::fabs(x) - line) * In(y - split)));
+                        const float wheel = RoundBox(x, y + hy * 0.52f, hy * 0.13f, hy * 0.24f, hy * 0.13f);
+                        Grey(p, 14, In(wheel - 0.9f)), Grey(p, l.mouseButton == 2 ? 255 : 120, In(wheel));
+                    });
+                const bool one = l.text.size() == 1, arrow = one && std::strchr("<>^v", l.text[0]);
+                const float hy = tall, hx = one ? hy * 1.06f : std::min(cx - 6.0f, hy * (l.text.size() > 3 ? 1.8f : 1.55f));
+                const Mark m = Words(l.text, 2 * hx - 6.5f, arrow ? hy * 0.95f : one ? hy * 1.18f : hy * 0.98f);
+                return paint([&](Ink& p, float x, float y) {
+                    Plate(p, RoundBox(x, y, hx, hy, 3.6f), y / hy * 0.5f + 0.5f, true);
+                    Letters(p, m, x, y - 0.4f, 255, 1.2f);
+                });
+            }
+        }
+        if (pad.size() == 1 && std::strchr("ABXY", pad[0]))
+        {
+            const Mark m = ps ? Sign(pad[0], 7.6f) : Words(pad, 19, 14.5f);
+            return paint([&](Ink& p, float x, float y) {
+                Orb(p, x, y, 15.0f, ps);
+                if (ps)
+                {
+                    const float d = m.Dist(x, y);
+                    Grey(p, 4, In(d - 1.2f, 0.7f) * 0.9f), Grey(p, Mix(248, 178, std::clamp(y / 16 + 0.5f, 0.0f, 1.0f)), In(d));
+                }
+                else
+                    Letters(p, m, x, y, 4);
+            });
+        }
+        if (pad == "L" || pad == "R")
+        {
+            const Mark m = Words(ps ? pad : pad + "S", 25, ps ? 15.0f : 13.5f);
+            return paint([&](Ink& p, float x, float y) {
+                Stick(p, x, y, 17.4f, 14.4f);
+                Letters(p, m, x, y - 1, 255, 1.5f);
+            });
+        }
+        if (pad == "LTHUMB" || pad == "RTHUMB")
+        {
+            const Mark m = Words(pad.substr(0, 1) + (ps ? "3" : ""), 22, 13.0f);
+            return paint([&](Ink& p, float x, float y) {
+                Stick(p, x, y - 7, 22.5f, 14.0f);
+                Letters(p, m, x, y - 11.5f, 255, 1.5f);
+                const float d = std::min(ArrowUp(x, -y, 3.5f, 13.0f, 10.5f), RoundBox(x, y + 16.5f, 3.6f, 5.0f, 0.4f));
+                Grey(p, 8, In(d - 1.3f, 0.6f) * 0.95f), Grey(p, 255, In(d));
+            });
+        }
+        if (pad == "START" || pad == "BACK")
         {
             const bool start = pad == "START";
-            const Mark word = Words(ps ? (start ? "OPTIONS" : "SHARE") : b.pad, b.w - 3.0f, ps && start ? 7.6f : 9.0f);
+            const Mark word = Words(ps ? (start ? "OPTIONS" : "SHARE") : pad, 56, ps ? 10.5f : 12.0f);
             return paint([&](Ink& p, float x, float y) {
-                Letters(p, word, x, y + cy - 7.5f, { 238, 238, 234 }, 1.2f, { 20, 20, 20 });
-                const float py = y - (cy - 12.5f), d = RoundBox(x, py, 15.5f, 10.4f, 10.0f);
-                Enamel(p, d, py / 21 + 0.5f, hud);
-                const Colour c = EnamelInk(hud);
-                float sign;
-                if (ps)
-                    sign = start ? std::min({ RoundBox(x, py + 4, 5.5f, 0.9f, 0.4f), RoundBox(x, py, 5.5f, 0.9f, 0.4f), RoundBox(x, py - 4, 5.5f, 0.9f, 0.4f) })
-                                 : std::min(ArrowUp(x, py, -6, -0.5f, 4.4f), RoundBox(x, py - 2.4f, 0.9f, 3.4f, 0.4f));
-                else
-                    sign = ArrowUp(py, start ? -x : x, -6.5f, 4.5f, 5.4f);
-                p.Over(c.r, c.g, c.b, In(sign));
-                if (!ps)
-                    p.Over(140, 140, 134, In(sign + 1.5f));
+                Letters(p, word, x, y + 15.0f, 255, 1.3f);
+                const float py = y - 7.5f;
+                Plate(p, RoundBox(x, py, 18.5f, 12.5f, 12.0f), py / 25 + 0.5f, false);
+                const float sign = !ps ? ArrowUp(py, start ? -x : x, -8.5f, 6.0f, 7.4f)
+                                 : start ? std::min({ RoundBox(x, py + 5, 7.0f, 1.1f, 0.5f), RoundBox(x, py, 7.0f, 1.1f, 0.5f), RoundBox(x, py - 5, 7.0f, 1.1f, 0.5f) })
+                                         : std::min(ArrowUp(x, py, -8, -1, 5.6f), RoundBox(x, py - 3, 1.2f, 4.6f, 0.5f));
+                Grey(p, 14, In(sign - 1.1f, 0.6f)), Grey(p, 255, In(sign));
             });
         }
         // Shoulder buttons and triggers
-        const std::string name = ps ? pad.substr(0, 1) + (pad[1] == 'B' ? "1" : "2") : pad[1] == 'T' ? pad.substr(0, 1) : pad;
-        const float hx = cx - 2.0f, hy = cy - 2.0f;
         const bool trigger = pad[1] == 'T';
-        const Mark m = Words(name, trigger ? (hud ? 13.0f : 17.0f) : 30, trigger ? (ps ? 13.0f : hud ? 14.0f : 16.0f) : hud ? 11.5f : 13.0f);
+        const std::string name = ps ? pad.substr(0, 1) + (trigger ? "2" : "1") : pad;
+        const float hx = trigger ? 14.5f : 20.0f, hy = trigger ? 17.5f : 12.0f;
+        const Mark m = Words(name, 27, trigger ? 15.0f : 13.5f);
         return paint([&](Ink& p, float x, float y) {
             const float q = right ? -x : x, up = y / hy * 0.5f + 0.5f;   // q: as the left one
             float d;
-            if (trigger)
+            if (trigger)   // wider at its foot, which sweeps outwards
             {
-                // A trigger from the side: hollow on its outer side in the menus, on the inner in play.
-                const float t = y / hy, hollow = (hud ? 5.0f : 6.0f) * (1 - t * t), sweep = 3.4f * t * t * (t > 0 ? 1.0f : 0.35f);
-                const float left = hud ? -hx + sweep : -hx + hollow, rim = hud ? hx - hollow : hx - sweep;
-                const float a = left - q + 3, c = q - rim + 3, e = std::fabs(y) - hy + 3;
-                const float o = std::max(a, c);
-                d = std::min(std::max(o, e), 0.0f) + std::hypot(std::max(o, 0.0f), std::max(e, 0.0f)) - 3;
+                const float t = std::clamp(up, 0.0f, 1.0f), lean = 5.0f * t * t;
+                d = RoundBox(q + lean - 1.5f, y, hx - 2.5f, hy, 4.2f);
             }
             else
             {
-                d = RoundBox(x, y, hx, hy, 3.6f);
-                const float ex = hx * 0.62f, line = hy * 0.45f, ey = line + hy;   // its outer end falls away in a long curve
+                d = RoundBox(x, y, hx, hy, 3.4f);
+                const float ex = 15.0f, line = 5.0f, ey = line + hy;   // its outer end falls away in a long curve
                 if (q < -hx + ex && y < line)
-                    d = std::max(d, (std::hypot((q + hx - ex) / ex, (y - line) / ey) - 1) * ey);
-                else if (q < -hx + ex)
-                    d = std::max(d, RoundBox(q + hx - ex, y - line, ex, hy - line, std::min(ex, hy - line)));
+                    d = std::max(d, (std::hypot((q + hx - ex) / ex, (y - line) / ey) - 1) * ex);
             }
-            Enamel(p, d, up, hud);
-            Letters(p, m, x - (trigger ? (right ? -1.0f : 1.0f) * (hud ? -2.0f : 1.8f) : 0), y, EnamelInk(hud));
+            Plate(p, d, up, false);
+            Letters(p, m, x + (trigger ? 0.0f : right ? -1.0f : 1.0f), y, 255, 1.5f);
         });
     }
 
-    // The whole picture for the style in use. game: the game's own (kSide x kSide).
-    inline Canvas DrawSheet(Sheet sheet, Style style, int scale, const std::vector<Rgba>& game, const Keys& keys)
+    // A whole picture for the style in use. game: the game's own.
+    inline Canvas DrawSheet(Sheet sheet, Style style, int scale, const std::vector<Rgba>& game, int w, int h, const Keys& keys)
     {
-        Canvas out = Enlarge(game, kSide, kSide, scale);
-        auto clear = [&](const Button& b) {   // with the soft edges the game's own have outside their boxes
-            for (int y = std::max(0, b.y - 2) * scale; y < std::min(kSide, b.y + b.h + 2) * scale; y++)
-                std::memset(&out.px[(size_t(y) * out.w + std::max(0, b.x - 2) * scale) * 4], 0, size_t(std::min(kSide, b.x + b.w + 2) - std::max(0, b.x - 2)) * scale * 4);
-        };
-        auto put = [&](const Button& b) {
-            const Canvas c = Draw(b, sheet == Sheet::Hud, style, scale, keys);
+        Canvas out = Enlarge(game, w, h, scale);
+        const Button* list = sheet == Sheet::Pad ? kPad : kMore;
+        const size_t count = sheet == Sheet::None ? 0 : sheet == Sheet::Pad ? std::size(kPad) : std::size(kMore);
+        for (size_t i = 0; i < count; i++)
+        {
+            const Button& b = list[i];
+            const Canvas c = Draw(b, style, scale, keys);
             for (int y = 0; y < c.h; y++)
                 std::memcpy(&out.px[(size_t(b.y * scale + y) * out.w + b.x * scale) * 4], &c.px[size_t(y) * c.w * 4], size_t(c.w) * 4);
-        };
-        const Button* list = sheet == Sheet::Menu ? kMenu : kHud;
-        const size_t count = sheet == Sheet::None ? 0 : sheet == Sheet::Menu ? std::size(kMenu) : std::size(kHud);
-        for (size_t i = 0; i < count; i++)
-            clear(list[i]);
-        for (size_t i = 0; i < count; i++)
-            put(list[i]);
+        }
         return out;
+    }
+
+    // ---- The palettes ----
+    struct Colour { float r, g, b; };
+    // t: 0 dark - 1 light. The PlayStation signs: grey glass below, the sign's colour above.
+    inline Colour Ramp(char pad, Style style, float t)
+    {
+        const int i = pad == 'A' ? 0 : pad == 'B' ? 1 : pad == 'X' ? 2 : 3;
+        if (style == Style::Keyboard)   // as the plates, which the games draw a third brighter
+        {
+            const float v = std::min(255.0f, t * 1.32f * 255);
+            return { v, v, v };
+        }
+        if (style == Style::PlayStation)
+        {
+            static const Colour k[4] = { { 104, 160, 255 }, { 255, 72, 72 }, { 246, 128, 206 }, { 62, 222, 160 } };
+            const Colour c = k[i];
+            const float grey = t * 1.32f * 255, on = Step(0.46f, 0.56f, t), light = Mix(0.72f, 1.0f, Step(0.55f, 0.92f, t)), white = 0.30f * Step(0.85f, 1.0f, t);
+            auto one = [&](float v) { return Mix(grey, Mix(v * light, 255, white), on); };
+            return { one(c.r), one(c.g), one(c.b) };
+        }
+        static const Colour k[4] = { { 100, 226, 0 }, { 236, 0, 0 }, { 0, 100, 255 }, { 255, 150, 0 } };   // as the games' own
+        const Colour c = k[i];
+        const float dark = std::min(1.0f, t / 0.62f), white = Step(0.70f, 1.0f, t) * 0.92f;
+        return { Mix(c.r * dark, 255, white), Mix(c.g * dark, 255, white), Mix(c.b * dark, 255, white) };
+    }
+    inline Canvas Palette(char pad, Style style, int w, int h)
+    {
+        Canvas c{ w, h, std::vector<uint8_t>(size_t(w) * h * 4, 255) };
+        for (int x = 0; x < w; x++)
+        {
+            const Colour v = Ramp(pad, style, float(x) / (w - 1));
+            for (int y = 0; y < h; y++)
+            {
+                uint8_t* o = &c.px[(size_t(y) * w + x) * 4];
+                o[0] = uint8_t(v.r + 0.5f), o[1] = uint8_t(v.g + 0.5f), o[2] = uint8_t(v.b + 0.5f);
+            }
+        }
+        return c;
     }
 
     // A button for the F1 menu, h pixels high: "X" (cross), "O" (circle), "A", "B", or a key with
     // its name ("L1", "LB", "F1").
     inline Canvas ForMenu(const char* name, int h)
     {
-        const float s = h / 38.0f;
+        const float s = h / 32.0f;
         if (!name[1])
         {
             const bool ps = *name == 'X' || *name == 'O';
             const char pad = *name == 'X' ? 'A' : *name == 'O' ? 'B' : *name;
-            const Mark m = ps ? Sign(pad, 9.0f) : Words(name, 22, 17.5f);
-            const Colour c = Face(pad, ps);
-            return Paint(h, h, s, [&](float x, float y) {
+            const Mark m = ps ? Sign(pad, 7.6f) : Words(name, 19, 14.5f);
+            Canvas c = Paint(h, h, s, [&](float x, float y) {
                 Ink p;
-                Glass(p, x - 19, y - 19, 17.4f, ps ? Colour{ 122, 122, 116 } : c);
-                Letters(p, m, x - 19, y - 19, ps ? c : Colour{ 212, 212, 208 }, 1.2f, { 60, 60, 60 });
+                x -= 16, y -= 16;
+                Orb(p, x, y, 15.0f, ps);
+                if (ps)
+                    Grey(p, 4, In(m.Dist(x, y) - 1.2f, 0.7f) * 0.9f), Grey(p, Mix(248, 178, std::clamp(y / 16 + 0.5f, 0.0f, 1.0f)), In(m.Dist(x, y)));
+                else
+                    Letters(p, m, x, y, 4);
                 return p;
             });
+            for (size_t i = 0; i + 3 < c.px.size(); i += 4)
+            {
+                const Colour v = Ramp(pad, ps ? Style::PlayStation : Style::Xbox, c.px[i] / 255.0f);
+                c.px[i] = uint8_t(v.r), c.px[i + 1] = uint8_t(v.g), c.px[i + 2] = uint8_t(v.b);
+            }
+            return c;
         }
-        const Mark m = Words(name, 42, 15);
+        const Mark m = Words(name, 38, 13.5f);
         return Paint(h * 3 / 2, h, s, [&](float x, float y) {
             Ink p;
-            x -= 28.5f, y -= 19;
-            Enamel(p, RoundBox(x, y, 26, 13.5f, 4), y / 27 + 0.5f, false);
-            Letters(p, m, x, y, EnamelInk(false));
+            x -= 24, y -= 16;
+            Plate(p, RoundBox(x, y, 22.5f, 13.0f, 3.6f), y / 26 + 0.5f, true);
+            Letters(p, m, x, y - 0.4f, 255, 1.2f);
             return p;
         });
     }

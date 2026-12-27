@@ -13,6 +13,7 @@
 #include "photo.h"
 #include "music.h"
 
+#include <sstream>
 #include <atomic>
 #include <cmath>
 #include <algorithm>
@@ -486,9 +487,9 @@ namespace scc
         // keybinds::kActions order: 4 move directions, then these buttons
         // (0 = a trigger: lt, rt).
         constexpr uint16_t kActionBits[keybinds::kActionCount] = {
-            0, 0, 0, 0, kA, kB, kX, kY, kLB, kRB, 0, 0, kLThumb, kRThumb, kStart, kBack, kUp, kDown, kLeft, kRight, 0,
+            0, 0, 0, 0, kA, kB, kX, kY, kLB, kRB, 0, 0, kLThumb, kRThumb, kStart, kBack, kUp, kDown, kLeft, kRight,
         };
-        enum { kMoveUp, kMoveDown, kMoveLeft, kMoveRight, kTriggerL = 10, kTriggerR = 11, kSprint = 20 };
+        enum { kMoveUp, kMoveDown, kMoveLeft, kMoveRight, kTriggerL = 10, kTriggerR = 11 };
 
         // Parsed bindings, rebuilt when scc.ini / the overlay changes one.
         std::vector<int> s_keys[keybinds::kActionCount];
@@ -756,8 +757,6 @@ namespace scc
                     b |= kActionBits[i];
             if (ActionHeld(kTriggerL)) lt = 255;
             if (ActionHeld(kTriggerR)) rt = 255;
-            if (ActionHeld(kSprint))
-                b |= kA;
             // WASD: left stick.
             int mx = (ActionHeld(kMoveRight) ? 1 : 0) - (ActionHeld(kMoveLeft) ? 1 : 0);
             int my = (ActionHeld(kMoveUp) ? 1 : 0) - (ActionHeld(kMoveDown) ? 1 : 0);
@@ -1368,7 +1367,39 @@ namespace scc
         return s_active;
     }
 
-#if GAME_DWG3
+#if GAME_SC
+    // SCC_P2_PRESS=A@40,START@45 (tests): a second player who presses these, so many seconds after launch.
+    static bool ScriptedPlayerTwo(uint16_t& buttons)
+    {
+        struct Press { uint16_t bits; double at; };
+        static const std::vector<Press> s_presses = [] {
+            std::vector<Press> out;
+            std::stringstream in(std::getenv("SCC_P2_PRESS") ? std::getenv("SCC_P2_PRESS") : "");
+            std::string one;
+            while (std::getline(in, one, ','))
+            {
+                const size_t at = one.find('@');
+                uint8_t lt, rt;
+                if (at != std::string::npos)
+                    out.push_back({ BindingBits(one.substr(0, at), lt, rt), std::atof(one.c_str() + at + 1) });
+            }
+            return out;
+        }();
+        buttons = 0;
+        const double t = std::chrono::duration<double>(std::chrono::steady_clock::now() - s_start).count();
+        for (auto& p : s_presses)
+            if (t >= p.at && t < p.at + 0.15)
+                buttons |= p.bits;
+        return !s_presses.empty();
+    }
+
+    // Player 2 on the keyboard: only while player 1 has a controller.
+    static std::atomic<bool> s_keyboardIsTwo{ false };
+    static std::mutex s_keysLock;
+    static HostPadState s_keyboard;   // as player 1's last look at it found it
+#endif
+
+#if GAME_DWG3 || GAME_SC
     // Split screen (options::SplitScreen, off by default): a second controller is the
     // game's controller 2, and the game does the rest. Its own table says who plays with
     // what: one word per player, a bit per controller. On the title screen player 1 has all
@@ -1376,11 +1407,13 @@ namespace scc
     // In the mission menu Start on one of those brings player 2 in (sub_82411178).
     // Until player 1 has been picked every controller is player 1, as without split screen,
     // so either one can start the game.
+#if GAME_DWG3
     static bool PlayerOnePicked()
     {
         const uint8_t* p = g_mem.base + 0x829D83F4u;
         return p[0] == 0 && p[1] == 0 && p[2] == 0 && p[3] != 0 && p[3] != 15;
     }
+#endif
 
     // Is controller `i` plugged in, and not the same one seen twice? Its buttons too.
     static bool PadThere(uint32_t i, uint16_t& buttons)
@@ -1449,6 +1482,48 @@ namespace scc
                 Log("Split screen: %s", on ? "waiting for a second controller" : "off");
         }
         return two < 4;
+#elif GAME_SC
+        // The controller pressed first is player 1's and stays it; the next one is player 2's
+        // (options::PlayerTwo). A controller that goes keeps its place for a few seconds:
+        // a flat battery mustn't hand player 1's fighter to player 2.
+        using clock = std::chrono::steady_clock;
+        static std::mutex s_lock;
+        static uint32_t s_one = 4;   // 4: nobody has pressed anything yet
+        static clock::time_point s_there;
+        static int s_logged = -1;
+        std::lock_guard lock(s_lock);
+        const int mode = options::PlayerTwo();
+        const uint32_t active = ActivePad();
+        uint16_t buttons = 0;
+        const auto now = clock::now();
+        if (mode != 1)
+            s_one = 4;
+        else if (s_one < 4 && PadThere(s_one, buttons))
+            s_there = now;
+        else if (s_one < 4 && now - s_there > std::chrono::seconds(8))
+            s_one = 4;
+        if (mode == 1 && s_one == 4 && PadThere(active, buttons) && buttons)
+            s_one = active, s_there = now;
+        one = s_one < 4 ? s_one : active;
+        two = 4;
+        if (s_one < 4)
+            for (uint32_t i = 0; i < 4 && two == 4; i++)
+                if (i != one && PadThere(i, buttons))
+                    two = i;
+        const bool keys = mode == 2 && PadThere(active, buttons);
+        s_keyboardIsTwo = keys;
+        const int state = keys ? 100 : two < 4 ? int(one * 4 + two) : -1;
+        if (state != s_logged)
+        {
+            s_logged = state;
+            if (keys)
+                Log("Player 2: the keyboard");
+            else if (two < 4)
+                Log("Player 2: controller %u (player 1 has controller %u)", two + 1, one + 1);
+            else
+                Log("Player 2: nobody");
+        }
+        return two < 4 || keys || ScriptedPlayerTwo(buttons);
 #else
         one = ActivePad();
         two = 4;
@@ -1524,6 +1599,39 @@ namespace scc
         auto pushed = [](int16_t a, int16_t b) { return std::max(std::abs(int(a)), std::abs(int(b))) > 12000; };
         if (user == 0 && (out.buttons || out.leftTrigger > 60 || out.rightTrigger > 60 || pushed(out.lx, out.ly) || pushed(out.rx, out.ry)))
             NoteDevice(false);
+#if GAME_SC
+        if (user == 1)
+        {
+            // At rest while the F1 menu or a text box is open (either controller works those),
+            // and while a button that closed it is still down.
+            uint16_t scripted = 0;
+            if (ScriptedPlayerTwo(scripted))
+                out.buttons = scripted, connected = true;
+            if (s_keyboardIsTwo)
+            {
+                std::lock_guard lock(s_keysLock);
+                out = s_keyboard;
+            }
+            static uint16_t s_held = 0;
+            const bool rest = renderer::OverlayOpen();
+            s_held = rest ? out.buttons : uint16_t(s_held & out.buttons);
+            out.buttons &= ~s_held;
+            if (rest)
+            {
+                out.leftTrigger = out.rightTrigger = 0;
+                out.lx = out.ly = out.rx = out.ry = 0;
+            }
+            // Its own packet number, which must change whenever the state does.
+            static std::mutex s_packetLock;
+            static HostPadState s_last;
+            std::lock_guard lock(s_packetLock);
+            out.packet = s_last.packet;
+            if (std::memcmp(&out, &s_last, sizeof(out)))
+                out.packet++;
+            s_last = out;
+            return true;
+        }
+#endif
 #if GAME_DWG3
         if (user == 1)
         {
@@ -1581,7 +1689,16 @@ namespace scc
         {
             uint8_t lt = 0, rt = 0;
             int16_t lx = 0, ly = 0, rx = 0, ry = 0;
-            const uint16_t keys = KeyboardButtons(lt, rt, lx, ly, rx, ry);
+            uint16_t keys = KeyboardButtons(lt, rt, lx, ly, rx, ry);
+#if GAME_SC
+            if (s_keyboardIsTwo)   // (F1 and the other keys of ours still work)
+            {
+                std::lock_guard lock(s_keysLock);
+                s_keyboard.buttons = keys, s_keyboard.leftTrigger = lt, s_keyboard.rightTrigger = rt;
+                s_keyboard.lx = lx, s_keyboard.ly = ly;
+                keys = 0, lt = rt = 0, lx = ly = rx = ry = 0;
+            }
+#endif
             bool used = keys || lt || rt || lx || ly || pushed(rx, ry);
             if (OurWindowFocused())
             {

@@ -24706,7 +24706,7 @@ index deb1b76f9..74c550aa0 100644
  // polygon offset for the face which likely needs the offset the most (and that
  // will not be culled). The values returned will have the units of the original
 diff --git a/src/xenia/gpu/dxbc_shader_translator.cc b/src/xenia/gpu/dxbc_shader_translator.cc
-index 96b7759e6..70db0603e 100644
+index 96b7759e6..f88116dc6 100644
 --- a/src/xenia/gpu/dxbc_shader_translator.cc
 +++ b/src/xenia/gpu/dxbc_shader_translator.cc
 @@ -686,10 +686,62 @@ void DxbcShaderTranslator::StartPixelShader() {
@@ -24772,7 +24772,7 @@ index 96b7759e6..70db0603e 100644
      a_.OpMov(uses_register_dynamic_addressing ? dxbc::Dest::X(0, i)
                                                : dxbc::Dest::R(i),
               (i < xenos::kMaxInterpolators &&
-@@ -700,6 +752,12 @@ void DxbcShaderTranslator::StartPixelShader() {
+@@ -700,6 +752,27 @@ void DxbcShaderTranslator::StartPixelShader() {
                   : dxbc::Src::LF(0.0f));
    }
  
@@ -24780,12 +24780,27 @@ index 96b7759e6..70db0603e 100644
 +  if (scc_snap_interpolators) {
 +    PopSystemTemp(2);
 +  }
++  // SoulCalibur IV and V: the coloured button pictures (indices into a palette)
++  // are read at four texels round the point and blended by the shader. The
++  // runtime's replacements have more texels than the shader knows of, so all four
++  // are read at the point itself, with the sampler's own filter.
++  if (scc_ps_hash == UINT64_C(0x838BDB0C90AE6743) &&
++      !uses_register_dynamic_addressing && register_count() > 1 &&
++      (interpolator_mask & 0b11) == 0b11) {
++    a_.OpAdd(dxbc::Dest::R(0, 0b0001), dxbc::Src::R(0, dxbc::Src::kXXXX),
++             dxbc::Src::R(0, dxbc::Src::kZZZZ));
++    a_.OpAdd(dxbc::Dest::R(0, 0b0010), dxbc::Src::R(0, dxbc::Src::kYYYY),
++             dxbc::Src::R(1, dxbc::Src::kYYYY));
++    a_.OpMul(dxbc::Dest::R(0, 0b0011), dxbc::Src::R(0), dxbc::Src::LF(0.5f));
++    a_.OpMov(dxbc::Dest::R(0, 0b1100), dxbc::Src::R(0, 0b01000100));
++    a_.OpMov(dxbc::Dest::R(1), dxbc::Src::R(0));
++  }
 +#endif
 +
    // Write the pixel parameters to the specified interpolator register
    // (PsParamGen). The negate modified in DXBC flips the sign bit, so it can be
    // used to write the flags.
-@@ -727,10 +785,32 @@ void DxbcShaderTranslator::StartPixelShader() {
+@@ -727,10 +800,32 @@ void DxbcShaderTranslator::StartPixelShader() {
        // Revert resolution scale - after truncating, so if the pixel position
        // is passed to tfetch (assuming the game doesn't round it by itself),
        // it will be sampled with higher resolution too.
@@ -24818,7 +24833,7 @@ index 96b7759e6..70db0603e 100644
      }
      if (shader_modification.pixel.param_gen_point) {
        // A point - always front-facing (the upper bit of X is 0), not a line
-@@ -3645,8 +3725,13 @@ void DxbcShaderTranslator::WriteShaderCode() {
+@@ -3645,8 +3740,13 @@ void DxbcShaderTranslator::WriteShaderCode() {
        if (interpolator_index >= register_count()) {
          break;
        }

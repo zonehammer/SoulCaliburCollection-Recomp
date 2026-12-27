@@ -1,4 +1,4 @@
-// The letters on the button pictures: the outlines of the font the F1 menu uses, read from
+// The letters on the button pictures: a serif as in the games' own, its outlines read from
 // the PC's own fonts (nothing of a font is in this repo). Without one, scc_prompt_icons.h
 // writes them with its own strokes.
 #pragma once
@@ -31,10 +31,10 @@ namespace scc::letters
     public:
         Font()
         {
-            for (const char* file : { "C:\\Windows\\Fonts\\arialbd.ttf", "C:\\Windows\\Fonts\\segoeuib.ttf", "C:\\Windows\\Fonts\\verdanab.ttf",
-                                      "/usr/share/fonts/liberation-sans/LiberationSans-Bold.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
-                                      "/usr/share/fonts/google-noto/NotoSans-Bold.ttf", "/usr/share/fonts/noto/NotoSans-Bold.ttf",
-                                      "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" })
+            for (const char* file : { "C:\\Windows\\Fonts\\palab.ttf", "C:\\Windows\\Fonts\\georgiab.ttf", "C:\\Windows\\Fonts\\timesbd.ttf",
+                                      "/usr/share/fonts/liberation-serif/LiberationSerif-Bold.ttf", "/usr/share/fonts/truetype/liberation/LiberationSerif-Bold.ttf",
+                                      "/usr/share/fonts/google-noto/NotoSerif-Bold.ttf", "/usr/share/fonts/noto/NotoSerif-Bold.ttf",
+                                      "/usr/share/fonts/TTF/DejaVuSerif-Bold.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf" })
                 if (Open(file))
                     return;
         }

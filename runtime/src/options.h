@@ -158,6 +158,8 @@ namespace scc::options
     enum { kCheatGod, kCheatSp, kCheatBoost, kPlayerCheats };
     bool PlayerCheat(int player, int cheat);
     void SetPlayerCheat(int player, int cheat, bool v);
+    int PlayerTwo();           // SoulCalibur Collection: 0 nobody, 1 the second controller, 2 the keyboard (input.cpp SplitPads)
+    void SetPlayerTwo(int v);
     bool SplitScreen();        // a second controller is player 2 (input.cpp SplitPads)
     void SetSplitScreen(bool v);
     int Voices();              // Quantum Theory: 0 = the game's own Audio Language option, 1 = English, 2 = Japanese (qt_voices.cpp)

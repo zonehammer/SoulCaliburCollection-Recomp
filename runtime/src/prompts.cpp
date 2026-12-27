@@ -132,6 +132,9 @@ namespace
                 label.text = "MOVE";
             return true;
         case Symbol::RStick:   // looking: the mouse
+#if GAME_SC
+            return false;   // nothing to look round with
+#endif
             if (!scc::options::MouseAim())
                 return false;
             label.kind = scc::prompt_art::Label::Kind::Mouse;
@@ -740,39 +743,49 @@ namespace scc::prompts
         }
     }
 
-    // The two pictures with the game's buttons (scc_prompt_icons.h), at 2 to 4 times their size.
+    // The games' button pictures and their palettes (scc_prompt_icons.h).
     bool ButtonTexture(uint32_t format, uint32_t w, uint32_t h, bool tiled, uint32_t endian, uint32_t pitch,
                        const uint8_t* data, uint32_t& scale, std::vector<uint8_t>* rgba)
     {
         using namespace scc::icons;
         static const bool s_off = std::getenv("SCC_NO_HD_TEXTURES") != nullptr;
-        if (s_off || format != 6 || !data || w != uint32_t(kSide) || h != uint32_t(kSide))
+        const bool pad = format == 20 && w == uint32_t(kPadSide) && h == uint32_t(kPadSide);
+        const bool more = format == 20 && w == uint32_t(kMoreW) && h == uint32_t(kMoreH);
+        const bool palette = format == 18 && w == 256 && h == 32;
+        if (s_off || !data || (!pad && !more && !palette))
             return false;
         std::vector<uint8_t> lin;
         uint64_t hash;
         if (!LinearBlocks(format, w, h, tiled, endian, pitch, data, lin, hash))
             return false;
-        const Sheet sheet = hash == 0xE7B2B5F9D1787E98ull ? Sheet::Menu : hash == 0x3788E910A3A77366ull ? Sheet::Hud : Sheet::None;
+        const Sheet sheet = pad && hash == 0x6ED3D7514B5A88B7ull ? Sheet::Pad : more && hash == 0x8264BAE82C81F07Dull ? Sheet::More : Sheet::None;
+        const char face = !palette ? 0 : hash == 0xA1ED8A5CDB63EB25ull ? 'A' : hash == 0x47C77877CD3E8FA5ull ? 'B'
+                        : hash == 0xF6B7DEE5F4B14AC5ull ? 'X' : hash == 0x79EAD966CD4FFDE5ull ? 'Y' : 0;
         if (!rgba)
         {
             // Whichever style is chosen now, so another can be chosen later.
-            if (sheet == Sheet::None)
+            if (sheet == Sheet::None && !face)
                 return false;
-            scale = uint32_t(std::clamp(scc::options::RunningResolutionScale() + 1, 2, 4));
+            scale = face ? 2 : uint32_t(std::clamp(scc::options::RunningResolutionScale() + 1, 2, 4));
             return true;
         }
-        std::vector<scc::prompt_art::Rgba> px(size_t(w) * h);
-        for (size_t i = 0; i < px.size(); i++)
-            px[i] = { lin[i * 4 + 2], lin[i * 4 + 1], lin[i * 4], lin[i * 4 + 3] };
         const Art art = WantedArt();
         const Style style = art == Art::Xbox ? Style::Xbox : art == Art::PlayStation ? Style::PlayStation : Style::Keyboard;
-        // Sheet::None: something else is at that address now; it is only made larger.
-        *rgba = std::move(DrawSheet(sheet, style, int(scale), px, IconKey).px);
-        for (size_t i = 0; i + 3 < rgba->size(); i += 4)   // the fetch swizzle expects the guest's order, B G R A
-            std::swap((*rgba)[i], (*rgba)[i + 2]);
-        static const char* kArt[] = { "Xbox", "PlayStation", "keyboard / mouse" };
+        if (face)
+            *rgba = std::move(Palette(face, style, int(w * scale), int(h * scale)).px);
+        else
+        {
+            std::vector<scc::prompt_art::Rgba> px(size_t(w) * h);
+            if (format == 18)
+                scc::prompt_art::DecodeDxt1(lin.data(), int(w), int(h), px.data());
+            else
+                scc::prompt_art::DecodeDxt5(lin.data(), int(w), int(h), px.data());
+            // Sheet::None: something else is at that address now; it is only made larger.
+            *rgba = std::move(DrawSheet(sheet, style, int(scale), px, int(w), int(h), IconKey).px);
+        }
+        static const char* kArt[] = { "Xbox", "PlayStation", "keyboard" };
         if (sheet != Sheet::None)
-            scc::Log("Prompts: buttons %s - %s", sheet == Sheet::Menu ? "in the menus" : "in play", kArt[int(art)]);
+            scc::Log("Prompts: button picture %d - %s", sheet == Sheet::Pad ? 1 : 2, kArt[int(art)]);
         return true;
     }
 #endif

@@ -20,73 +20,40 @@ namespace scc::keybinds
 
     // Order matters: input.cpp maps these indices to buttons and stick directions.
     inline constexpr Action kActions[] = {
-        { "move_up", "Move forward", "W" },
-        { "move_down", "Move back", "S" },
-        { "move_left", "Move left", "A" },
-        { "move_right", "Move right", "D" },
-        // What each does is the game's own control type A:1.
-#if GAME_LP2
-        { "a", "A: jump", "SPACE" },
-        { "b", "B: melee, dash", "LSHIFT, ESC" },
-        { "x", "X: anchor", "F" },
-        { "y", "Y: swap weapon", "E" },
-        { "lb", "LB: turn left", "Z" },
-        { "rb", "RB: turn right", "C" },
-        { "lt", "LT: grenade", "G" },
-        { "rt", "RT: shoot", "RCTRL" },
-        { "lthumb", "L3: crouch", "LCTRL" },
-        { "rthumb", "R3: reload", "R" },
-        { "start", "Start: harmonizer", "ENTER, H" },
-        { "back", "Back: PDA", "TAB, BACKSPACE" },
-        { "dpad_up", "D-pad up: zoom", "UP, V" },
+        { "move_up", "Stick up", "W" },
+        { "move_down", "Stick down", "S" },
+        { "move_left", "Stick left", "A" },
+        { "move_right", "Stick right", "D" },
+        // What each attack button does is each game's own default (its button settings can change it).
+        { "a", "A: guard, confirm", "J, ENTER, SPACE" },
+        { "b", "B: kick, back", "K, BACKSPACE" },
+        { "x", "X: horizontal attack", "U" },
+        { "y", "Y: vertical attack", "I" },
+        { "lb", "LB", "Y" },
+        { "rb", "RB", "O" },
+        { "lt", "LT", "H" },
+        { "rt", "RT", "L" },
+        { "lthumb", "L3", "V" },
+        { "rthumb", "R3", "B" },
+        { "start", "Start: pause", "ESC, P" },
+        { "back", "Back", "TAB" },
+        { "dpad_up", "D-pad up", "UP" },
         { "dpad_down", "D-pad down", "DOWN" },
-        { "dpad_left", "Left: night vision", "LEFT, N" },
+        { "dpad_left", "D-pad left", "LEFT" },
         { "dpad_right", "D-pad right", "RIGHT" },
-#else
-        // What each does is from the game's own table of actions and buttons (MenuInputMapArray in
-        // Coalesced_*.bin), and the keys are those of its PC version, listed there as well.
-        // R3 and D-pad down aren't named in it.
-        { "a", "A: sprint, cover, use", "SPACE" },
-        { "b", "B: melee, vault, back", "LSHIFT, BACKSPACE" },
-        { "x", "X: reload, pick up", "R" },
-        { "y", "Y: change weapon", "E" },
-        { "lb", "LB: grenade", "Q" },
-        { "rb", "RB: squad command", "F" },
-        { "lt", "LT: aim", "Z" },
-        { "rt", "RT: shoot", "X" },
-        { "lthumb", "L3: crouch", "LCTRL" },
-        { "rthumb", "R3", "V" },
-        { "start", "Start: pause", "ENTER, ESC, P" },
-        { "back", "Back: objectives, intel", "TAB, I" },
-        { "dpad_up", "Up: weapon mode", "UP, C" },
-        { "dpad_down", "D-pad down", "DOWN" },
-        { "dpad_left", "Left: last grenade type", "LEFT, 1" },
-        { "dpad_right", "Right: next grenade type", "RIGHT, 2" },
-        { "sprint", "Sprint, cover (as A)", "NONE" },
-#endif
     };
     inline constexpr int kActionCount = int(sizeof(kActions) / sizeof(kActions[0]));
-    // The defaults before the settings file had "controls = 2" (the list they came
-    // from was another game's): a binding still on one moves to the new default.
-    inline constexpr int kControlsVersion = 2;
-    inline constexpr const char* kOldKeys[kActionCount] = {
-        "W", "S", "A", "D", "SPACE", "ESC", "X", "Y", "Q", "E", "Z", "C", "LSHIFT", "V", "ENTER", "BACKSPACE",
-        "UP", "DOWN", "LEFT", "RIGHT", "LSHIFT" };
-    inline constexpr const char* kOldMouse[5] = { "RT", "LT", "RTHUMB", "LB", "RB" };
-
     // Mouse buttons (scc.ini mouse_left ... mouse_forward = a controller button).
     struct MouseButton { const char* id; const char* label; const char* fallback; };
     inline constexpr MouseButton kMouseButtons[5] = {
-        { "mouse_left", "Left button", "ATTACK" },     { "mouse_right", "Right button", "AIM" },
-        { "mouse_middle", "Middle button", "RB" },      { "mouse_back", "Back side button", "NONE" },
+        { "mouse_left", "Left button", "NONE" },       { "mouse_right", "Right button", "NONE" },
+        { "mouse_middle", "Middle button", "NONE" },    { "mouse_back", "Back side button", "NONE" },
         { "mouse_forward", "Forward side button", "NONE" },
     };
     // What a mouse button can press, with how it's shown.
     struct PadChoice { const char* name; const char* label; };
     inline constexpr PadChoice kPadChoices[] = {
         { "NONE", "Nothing" },
-        { "ATTACK", "Shoot" },
-        { "AIM", "Aim" },
         { "RT", "RT (right trigger)" }, { "LT", "LT (left trigger)" },
         { "A", "A" }, { "B", "B" }, { "X", "X" }, { "Y", "Y" },
         { "LB", "LB (left bumper)" }, { "RB", "RB (right bumper)" },

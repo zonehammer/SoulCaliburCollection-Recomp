@@ -41,7 +41,7 @@ namespace scc::options
         std::atomic<int> s_videoMode{ GAME_AFRO || GAME_DTR || GAME_SOTL || GAME_SC ? 0 : 1 };
         int s_scale = 1, s_scaleRunning = 1;
         std::atomic<int> s_squadGod{ 0 }, s_unlockChapters{ 0 };
-        std::atomic<int> s_aa{ 0 }, s_filter{ 0 }, s_fullscreen{ 0 }, s_showFps{ 0 }, s_sharpness{ 50 }, s_filmGrain{ 100 }, s_fov{ 90 }, s_widescreen{ GAME_AFRO || GAME_DTR || GAME_SOTL || GAME_SC ? 1 : 0 }, s_wideScenes{ 1 }, s_widescreenHud{ 1 }, s_hideBorders{ 0 }, s_vsync{ 0 }, s_buttonPrompts{ 0 }, s_mouseAim{ 1 }, s_mouseSens{ 50 }, s_mouseInvert{ 0 }, s_mouseDirect{ 1 }, s_mouseNative{ 1 }, s_skipIntro{ 1 }, s_musicMode{ 0 }, s_musicVolume{ 80 }, s_musicShuffle{ 1 }, s_outfit{ 0 }, s_hair{ 0 }, s_skin{ 0 }, s_brightness{ 0 }, s_contrast{ 100 }, s_gamma{ 100 }, s_saturation{ 100 }, s_aniso{ 1 }, s_hdMap{ 1 }, s_voices{ 0 }, s_godMode2{ 0 }, s_infiniteSp2{ 0 }, s_boost{ 0 }, s_boost2{ 0 }, s_splitScreen{ 0 }, s_deadzoneLeft{ 0 }, s_deadzoneRight{ 0 }, s_autoBackup{ 1 }, s_shaderCache{ 1 }, s_asyncShaders{ 1 }, s_shaderPreload{ 0 }, s_adaptiveWatch{ 1 }, s_refreshGpuMemory{ 0 }, s_gpuWait{ 1 }, s_rov{ 0 }, s_vibration{ 1 }, s_achievementPopups{ 1 }, s_godMode{ 0 }, s_infiniteAmmo{ 0 }, s_infiniteEnergy{ 0 }, s_infiniteGauge{ 0 }, s_oneHitKills{ 0 }, s_infiniteGold{ 0 }, s_infiniteTequila{ 0 }, s_fastBombs{ 0 }, s_bloom{ GAME_AFRO || GAME_DTR || GAME_SOTL || GAME_SC ? 100 : 50 }, s_dofStrength{ GAME_DTR ? 50 : 100 }, s_motionStrength{ 50 }, s_colourStrength{ 100 }, s_shakeStrength{ 100 }, s_cameraFov{ kGameCameraFov }, s_aimView{ 100 }, s_crosshair{ 100 }, s_effects30{ 1 }, s_motionBlur{ 1 }, s_depthOfField{ 1 }, s_cameraShake{ 1 }, s_language{ 0 }, s_screenFilter{ 0 }, s_screenFilterStrength{ 100 };
+        std::atomic<int> s_aa{ 0 }, s_filter{ 0 }, s_fullscreen{ 0 }, s_showFps{ 0 }, s_sharpness{ 50 }, s_filmGrain{ 100 }, s_fov{ 90 }, s_widescreen{ GAME_AFRO || GAME_DTR || GAME_SOTL || GAME_SC ? 1 : 0 }, s_wideScenes{ 1 }, s_widescreenHud{ 1 }, s_hideBorders{ 0 }, s_vsync{ 0 }, s_buttonPrompts{ 0 }, s_mouseAim{ 1 }, s_mouseSens{ 50 }, s_mouseInvert{ 0 }, s_mouseDirect{ 1 }, s_mouseNative{ 1 }, s_skipIntro{ 1 }, s_musicMode{ 0 }, s_musicVolume{ 80 }, s_musicShuffle{ 1 }, s_outfit{ 0 }, s_hair{ 0 }, s_skin{ 0 }, s_brightness{ 0 }, s_contrast{ 100 }, s_gamma{ 100 }, s_saturation{ 100 }, s_aniso{ 1 }, s_hdMap{ 1 }, s_voices{ 0 }, s_godMode2{ 0 }, s_infiniteSp2{ 0 }, s_boost{ 0 }, s_boost2{ 0 }, s_splitScreen{ 0 }, s_playerTwo{ 1 }, s_deadzoneLeft{ 0 }, s_deadzoneRight{ 0 }, s_autoBackup{ 1 }, s_shaderCache{ 1 }, s_asyncShaders{ 1 }, s_shaderPreload{ 0 }, s_adaptiveWatch{ 1 }, s_refreshGpuMemory{ 0 }, s_gpuWait{ 1 }, s_rov{ 0 }, s_vibration{ 1 }, s_achievementPopups{ 1 }, s_godMode{ 0 }, s_infiniteAmmo{ 0 }, s_infiniteEnergy{ 0 }, s_infiniteGauge{ 0 }, s_oneHitKills{ 0 }, s_infiniteGold{ 0 }, s_infiniteTequila{ 0 }, s_fastBombs{ 0 }, s_bloom{ GAME_AFRO || GAME_DTR || GAME_SOTL || GAME_SC ? 100 : 50 }, s_dofStrength{ GAME_DTR ? 50 : 100 }, s_motionStrength{ 50 }, s_colourStrength{ 100 }, s_shakeStrength{ 100 }, s_cameraFov{ kGameCameraFov }, s_aimView{ 100 }, s_crosshair{ 100 }, s_effects30{ 1 }, s_motionBlur{ 1 }, s_depthOfField{ 1 }, s_cameraShake{ 1 }, s_language{ 0 }, s_screenFilter{ 0 }, s_screenFilterStrength{ 100 };
         // scc.ini lives next to the exe, where the launcher edits it - not in
         // whatever folder the game was started from (two copies drifted apart:
         // launcher settings "not saving"). An older copy in the current folder
@@ -300,7 +300,7 @@ namespace scc::options
 #if !GAME_AFRO && !GAME_DTR && !GAME_SOTL && !GAME_SC
         std::fprintf(f, "infinite_ammo = %d\n", s_infiniteAmmo.load());
 #endif
-#if GAME_FR || GAME_JWSH || GAME_LP2 || GAME_DWG3 || GAME_QT || GAME_VBFA || GAME_AFRO || GAME_DTR || GAME_SOTL || GAME_SC   // the launcher's key
+#if GAME_FR || GAME_JWSH || GAME_LP2 || GAME_DWG3 || GAME_QT || GAME_VBFA || GAME_AFRO || GAME_DTR || GAME_SOTL   // the launcher's key
         std::fprintf(f, "# field_of_view: horizontal field of view in degrees at 16:9, %d-%d (%d = the game's own)\n", kMinCameraFov, kMaxCameraFov, kGameCameraFov);
         std::fprintf(f, "field_of_view = %d\n", s_cameraFov.load());
 #if GAME_QT || GAME_DTR || GAME_SOTL || GAME_SC
@@ -311,7 +311,7 @@ namespace scc::options
         std::fprintf(f, "# crosshair_size: %d-%d %% (100 = the game's own)\n", kMinCrosshair, kMaxCrosshair);
         std::fprintf(f, "crosshair_size = %d\n", s_crosshair.load());
 #endif
-#else
+#elif !GAME_SC
         std::fprintf(f, "camera_fov = %d\n", s_cameraFov.load());
 #endif
 #if !GAME_AFRO && !GAME_DTR && !GAME_SOTL && !GAME_SC
@@ -366,16 +366,21 @@ namespace scc::options
         std::fprintf(f, "# button_prompts: 0 = automatic (what was used last: keyboard / mouse, PlayStation symbols for a PlayStation controller, else A B X Y), 1 = A B X Y, 2 = PlayStation, 3 = keyboard / mouse\n");
         std::fprintf(f, "button_prompts = %d\n", s_buttonPrompts.load());
 #endif
+#if GAME_SC
+        std::fprintf(f, "# player_two: who plays against you on this PC - 0 = nobody (every controller is player 1), 1 = the second controller, 2 = the keyboard (player 1 has a controller)\n");
+        std::fprintf(f, "player_two = %d\n", s_playerTwo.load());
+#else
         std::fprintf(f, "# mouse_aim: 1 = the mouse turns the camera / aims (right stick) while the game window is active\n");
         std::fprintf(f, "mouse_aim = %d\n", s_mouseAim.load());
         std::fprintf(f, "# mouse_sensitivity: 1-200; mouse_invert_y: 1 = up/down inverted\n");
         std::fprintf(f, "mouse_sensitivity = %d\n", s_mouseSens.load());
         std::fprintf(f, "mouse_invert_y = %d\n", s_mouseInvert.load());
+#endif
 #if GAME_WET
         std::fprintf(f, "# mouse_direct: 1 = the mouse turns the camera by how far it moves (no stick speed limit); 0 = the mouse acts as a stick\n");
         std::fprintf(f, "mouse_direct = %d\n", s_mouseDirect.load());
 #endif
-#if GAME_WET || GAME_DS || GAME_FR || GAME_JWSH || GAME_LP2 || GAME_QT || GAME_VBFA || GAME_AFRO || GAME_DTR || GAME_SOTL || GAME_SC
+#if GAME_WET || GAME_DS || GAME_FR || GAME_JWSH || GAME_LP2 || GAME_QT || GAME_VBFA || GAME_AFRO || GAME_DTR || GAME_SOTL
         std::fprintf(f, "# mouse_native: 1 = the mouse turns the third-person camera directly (native mouse look); 0 = through the right stick\n");
         std::fprintf(f, "mouse_native = %d\n", s_mouseNative.load());
 #endif
@@ -409,11 +414,11 @@ namespace scc::options
 #endif
         std::fprintf(f, "# save_backups: 1 = copy the saves to game\\hdd\\save-backups at each start (the last 10 are kept)\n");
         std::fprintf(f, "save_backups = %d\n", s_autoBackup.load());
-        std::fprintf(f, "# controls: the version of the default keys (leave it)\n");
-        std::fprintf(f, "controls = %d\n", keybinds::kControlsVersion);
+#if !GAME_SC
         std::fprintf(f, "# mouse buttons: A B X Y LB RB LT RT LTHUMB RTHUMB START BACK UP DOWN LEFT RIGHT or NONE\n");
         for (int i = 0; i < 5; i++)
             std::fprintf(f, "%s = %s\n", kMouseKeys[i], s_mouseBind[i].c_str());
+#endif
         std::fprintf(f, "# keyboard: key_<action> = KEY or KEY, KEY or NONE. Keys: A-Z 0-9 SPACE ENTER ESC BACKSPACE TAB LSHIFT RSHIFT\n"
                         "# LCTRL RCTRL LALT RALT CAPSLOCK UP DOWN LEFT RIGHT INSERT DELETE HOME END PAGEUP PAGEDOWN NUM0-NUM9\n"
                         "# F2-F5 F12 MINUS EQUALS LBRACKET RBRACKET SEMICOLON APOSTROPHE COMMA PERIOD SLASH BACKSLASH GRAVE\n");
@@ -573,7 +578,6 @@ namespace scc::options
         if (f)
         {
             char line[1024];
-            int controls = 1;
             while (std::fgets(line, sizeof(line), f))
             {
                 char key[64], text[64], rest[192];
@@ -619,7 +623,7 @@ namespace scc::options
                         }
                 if (std::sscanf(line, " %63[a-z0-9_] = %d", key, &value) != 2)
                     continue;
-                if (!std::strcmp(key, "controls")) controls = value;
+                if (!std::strcmp(key, "controls")) continue;   // (an older key)
                 else if (!std::strcmp(key, "fps")) s_fps = Valid(value);
                 else if (!std::strcmp(key, "resolution_scale")) s_scale = Clamp(value, 1, 3);
                 else if (!std::strcmp(key, "antialiasing")) s_aa = Clamp(value, 0, 3);
@@ -654,6 +658,7 @@ namespace scc::options
                 else if (!std::strcmp(key, "infinite_boost_p2")) s_boost2 = value != 0;
                 else if (!std::strcmp(key, "infinite_sp_p2")) s_infiniteSp2 = value != 0;
                 else if (!std::strcmp(key, "split_screen")) s_splitScreen = value != 0;
+                else if (!std::strcmp(key, "player_two")) s_playerTwo = Clamp(value, 0, 2);
                 else if (!std::strcmp(key, "voices")) s_voices = Clamp(value, 0, 2);
                 else if (!std::strcmp(key, "hd_map")) s_hdMap = value != 0;
                 else if (!std::strcmp(key, "save_backups")) s_autoBackup = value != 0;
@@ -711,18 +716,6 @@ namespace scc::options
                 else if (!std::strcmp(key, "show_fps")) s_showFps = value != 0;
                 else if (!std::strcmp(key, "fps60")) s_fps = value ? 60 : 30;   // earlier versions
             }
-            if (controls < keybinds::kControlsVersion)
-            {
-                std::lock_guard lock(s_keyLock);
-                for (int i = 0; i < keybinds::kActionCount; i++)
-                    if (s_keyBind[i] == keybinds::kOldKeys[i])
-                        s_keyBind[i] = keybinds::kActions[i].fallback;
-                for (int i = 0; i < 5; i++)
-                    if (s_mouseBind[i] == keybinds::kOldMouse[i])
-                        s_mouseBind[i] = keybinds::kMouseButtons[i].fallback;
-                s_keyVersion++;
-                Log("Options: the new default keys replace the old defaults");
-            }
             std::fclose(f);
         }
 #if !GAME_WET
@@ -731,6 +724,10 @@ namespace scc::options
         // mouse look would take the mouse away from the right stick with no
         // hook to give it to.
         s_mouseDirect = false;
+#if GAME_SC
+        s_mouseAim = false;   // fighting games: nothing to aim
+        s_fps = 60;           // a fight moves one step per picture, 60 a second
+#endif
 #if !(GAME_DS || GAME_FR || GAME_JWSH || GAME_LP2 || GAME_QT || GAME_VBFA || GAME_AFRO || GAME_DTR || GAME_SOTL || GAME_SC)
         s_mouseNative = false;   // Dark Sector: ds_mouselook.cpp; Fracture: mouselook.cpp; Lost Planet 2: lp2_mouselook.cpp; Quantum Theory: qt_camera.cpp; Viking, SoulCalibur Collection: scc_fps.cpp
 #endif
@@ -903,6 +900,8 @@ namespace scc::options
     }
     bool PlayerCheat(int player, int cheat) { return CheatOf(player, cheat).load(std::memory_order_relaxed) != 0; }
     void SetPlayerCheat(int player, int cheat, bool v) { CheatOf(player, cheat) = v; Save(); }
+    int PlayerTwo() { return s_playerTwo.load(std::memory_order_relaxed); }
+    void SetPlayerTwo(int v) { s_playerTwo = Clamp(v, 0, 2); Save(); }
     bool SplitScreen() { return s_splitScreen.load(std::memory_order_relaxed) != 0; }
     void SetSplitScreen(bool v) { s_splitScreen = v; Save(); }
     int Voices() { return s_voices.load(std::memory_order_relaxed); }

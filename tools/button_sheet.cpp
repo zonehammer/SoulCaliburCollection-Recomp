@@ -1,46 +1,57 @@
-// Draws the game's two sheets of button pictures in every style, without the game (a TGA file).
+// The button pictures without the games (scc_prompt_icons.h): three rows, Xbox, PlayStation and keyboard,
+// each as the games show it, on a grey background.
 //   clang++ -std=c++20 -O2 -I runtime/src tools/button_sheet.cpp -o button_sheet
-//   button_sheet out.tga menu.rgba hud.rgba       (the game's own, 256 x 256, from your disc; may be left out)
+//   button_sheet out.tga
 #include "scc_prompt_icons.h"
-
-using namespace scc::icons;
+#include <cstdio>
 
 int main(int argc, char** argv)
 {
-    constexpr int kScale = 3, S = kSide * kScale, W = S * 4, H = S * 2;
-    std::vector<uint8_t> out(size_t(W) * H * 4, 0);
+    using namespace scc::icons;
+    if (argc < 2)
+        return 1;
+    constexpr int kScale = 4, kCols = 9;
+    const int cw = 64 * kScale, ch = 48 * kScale, W = cw * kCols, H = ch * 9;
+    std::vector<uint8_t> px(size_t(W) * H * 3, 96);
     auto keys = [](const char* pad, Label& l) {
-        static const struct { const char *pad, *text; int mouse; } k[] = {
-            { "A", "SPC", 0 }, { "B", "E", 0 }, { "X", "Q", 0 }, { "Y", nullptr, 1 }, { "DPAD_DOWN", "v", 0 }, { "DPAD_UP", "^", 0 }, { "DPAD_LEFT", "<", 0 }, { "DPAD_RIGHT", ">", 0 },
-            { "LB", "SHFT", 0 }, { "RB", "F", 0 }, { "LT", nullptr, 1 }, { "RT", nullptr, 0 }, { "START", "ESC", 0 }, { "BACK", "TAB", 0 }, { "LTHUMB", "ALT", 0 }, { "RTHUMB", nullptr, 2 }, { "MOVE", "WASD", 0 }, { "LOOK", nullptr, -1 },
-            { "MOVE_UP", "W", 0 }, { "MOVE_DOWN", "S", 0 }, { "MOVE_LEFT", "A", 0 }, { "MOVE_RIGHT", "D", 0 } };
+        static const char* k[][2] = { { "A", "ENT" }, { "B", "BKSP" }, { "X", "U" }, { "Y", "I" }, { "LB", "Y" }, { "RB", "O" }, { "LT", "H" }, { "RT", "L" },
+                                      { "START", "ESC" }, { "BACK", "TAB" }, { "MOVE", "WASD" }, { "LTHUMB", "V" }, { "RTHUMB", "B" } };
         for (auto& e : k)
-            if (!std::strcmp(e.pad, pad))
+            if (!std::strcmp(e[0], pad))
             {
-                l.kind = e.text ? Label::Kind::Text : Label::Kind::Mouse;
-                l.text = e.text ? e.text : "";
-                l.mouseButton = e.mouse;
+                l.kind = Label::Kind::Text, l.text = e[1];
                 return true;
             }
         return false;
     };
-    for (int k = 0; k < 2; k++)
+    int row = 0;
+    for (Style style : { Style::Xbox, Style::PlayStation, Style::Keyboard })
     {
-        std::vector<Rgba> game(size_t(kSide) * kSide);
-        if (FILE* f = argc > 2 + k ? std::fopen(argv[2 + k], "rb") : nullptr)
-            std::fread(game.data(), 4, game.size(), f), std::fclose(f);
-        for (int st = -1; st < 3; st++)
-        {
-            const Canvas c = DrawSheet(st < 0 ? Sheet::None : k ? Sheet::Hud : Sheet::Menu, Style(std::max(st, 0)), kScale, game, keys);
+        int n = 0;
+        auto put = [&](const Button& b) {
+            const Canvas c = Draw(b, style, kScale, keys);
+            const bool face = std::strlen(b.pad) == 1 && std::strchr("ABXY", b.pad[0]);
             for (int y = 0; y < c.h; y++)
-                std::memcpy(&out[(size_t(k * S + y) * W + (st + 1) * S) * 4], &c.px[size_t(y) * c.w * 4], size_t(c.w) * 4);
-        }
+                for (int x = 0; x < c.w; x++)
+                {
+                    const uint8_t* s = &c.px[(size_t(y) * c.w + x) * 4];
+                    const float a = s[0] / 255.0f, v = std::min(255.0f, s[3] * 1.32f);
+                    const Colour t = face ? Ramp(b.pad[0], style, s[3] / 255.0f) : Colour{ v, v, v };
+                    uint8_t* d = &px[(size_t((row * 3 + n / kCols) * ch + y) * W + (n % kCols) * cw + x) * 3];
+                    d[0] = uint8_t(Mix(d[0], t.b, a)), d[1] = uint8_t(Mix(d[1], t.g, a)), d[2] = uint8_t(Mix(d[2], t.r, a));
+                }
+            n++;
+        };
+        for (auto& b : kPad)
+            put(b);
+        for (auto& b : kMore)
+            put(b);
+        row++;
     }
-    for (size_t i = 0; i < out.size(); i += 4)
-        std::swap(out[i], out[i + 2]);
-    const uint8_t head[18] = { 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, uint8_t(W & 255), uint8_t(W >> 8), uint8_t(H & 255), uint8_t(H >> 8), 32, 0x28 };
-    FILE* f = std::fopen(argc > 1 ? argv[1] : "sheet.tga", "wb");
-    std::fwrite(head, 1, 18, f);
-    std::fwrite(out.data(), 1, out.size(), f);
-    std::fclose(f);
+    FILE* f = std::fopen(argv[1], "wb");
+    if (!f)
+        return 1;
+    const uint8_t head[18] = { 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, uint8_t(W), uint8_t(W >> 8), uint8_t(H), uint8_t(H >> 8), 24, 0x20 };
+    std::fwrite(head, 1, 18, f), std::fwrite(px.data(), 1, px.size(), f), std::fclose(f);
+    return 0;
 }
