@@ -1,0 +1,7 @@
+// SC5Recomp.exe's icon; Xenia's window class loads MAINICON.
+MAINICON ICON "../launcher/sc5.ico"
+
+// Version info (Properties > Details).
+#define SCC_VI_DESCRIPTION "SoulCalibur V Recompiled"
+#define SCC_VI_FILENAME    "SC5Recomp.exe"
+#include "../launcher/versioninfo.rc"

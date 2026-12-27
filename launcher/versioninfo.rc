@@ -1,0 +1,37 @@
+// Version-info block shared by SCCRecomp.exe, SCCLauncher.exe and SCCSetup.exe.
+// Windows shows it under Properties > Details, and antivirus heuristics trust an exe with
+// one more than an anonymous one. Include it from a .rc after defining:
+//   SCC_VI_DESCRIPTION  "..."   (FileDescription)
+//   SCC_VI_FILENAME     "..."   (OriginalFilename / InternalName)
+// scc_version_rc.h (written by CMake from VERSION) supplies the numbers.
+#include <winver.h>
+#include "scc_version_rc.h"
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION    SCC_VER_MAJOR, SCC_VER_MINOR, SCC_VER_PATCH, 0
+ PRODUCTVERSION SCC_VER_MAJOR, SCC_VER_MINOR, SCC_VER_PATCH, 0
+ FILEFLAGSMASK  VS_FFI_FILEFLAGSMASK
+ FILEFLAGS      0
+ FILEOS         VOS_NT_WINDOWS32
+ FILETYPE       VFT_APP
+ FILESUBTYPE    VFT2_UNKNOWN
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "080904B0"
+        BEGIN
+            VALUE "CompanyName",      "zonehammer"
+            VALUE "FileDescription",  SCC_VI_DESCRIPTION
+            VALUE "FileVersion",      SCC_VER_STRING
+            VALUE "InternalName",     SCC_VI_FILENAME
+            VALUE "LegalCopyright",   "SoulCalibur Collection Recompiled project (MIT). SoulCalibur Collection is a trademark of its owners."
+            VALUE "OriginalFilename", SCC_VI_FILENAME
+            VALUE "ProductName",      "SoulCalibur Collection Recompiled"
+            VALUE "ProductVersion",   SCC_VER_STRING
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0809, 1200
+    END
+END

@@ -1,0 +1,144 @@
+# XenonRecomp config for SoulCalibur IV (Xbox 360). Title ID: 4E4D07E0.
+# Paths are relative to this file. Build the `recompile_sc4` target to run it.
+[main]
+file_path = "../game/sc4/extracted/default.xex"
+out_directory_path = "../generated/ppc_sc4"
+switch_table_file_path = "SC4_switch_tables.toml"
+
+skip_lr = false
+skip_msr = false
+ctr_as_local = false
+xer_as_local = false
+reserved_as_local = false
+cr_as_local = false
+non_argument_as_local = false
+non_volatile_as_local = false
+
+# Register save/restore helpers (tools/find_helpers.py on the unpacked image; each pattern
+# matches once).
+restgprlr_14_address = 0x825350D0
+savegprlr_14_address = 0x82535080
+restfpr_14_address   = 0x82535FFC
+savefpr_14_address   = 0x82535FB0
+restvmx_14_address   = 0x825393C8
+savevmx_14_address   = 0x82539130
+restvmx_64_address   = 0x8253945C
+savevmx_64_address   = 0x825391C4
+
+# CRT setjmp/longjmp (MSVC CRT): setjmp stores f14 onwards at r3, longjmp loads them from r7.
+setjmp_address  = 0x825E2610
+longjmp_address = 0x825E22F0
+
+# Functions whose branches or switch tables leave the analyser's bounds, one entry per real
+# function (tools/find_leaf_bounds.py). None has a .pdata entry.
+functions = [
+    { address = 0x821102F0, size = 0xB0 },
+    { address = 0x82111F40, size = 0xBC },
+    { address = 0x8211E2F0, size = 0x1AC },
+    { address = 0x82125B70, size = 0x14C },
+    { address = 0x8212A4D8, size = 0xEC },
+    { address = 0x8212F920, size = 0x1E0 },
+    { address = 0x8212FCD0, size = 0x264 },
+    { address = 0x82139438, size = 0x3E0 },
+    { address = 0x82139820, size = 0x254 },
+    { address = 0x82139A78, size = 0x34C },
+    { address = 0x8213C428, size = 0x40 },
+    { address = 0x8213CF70, size = 0x144 },
+    { address = 0x8213FFA8, size = 0x2DC },
+    { address = 0x82140288, size = 0x118 },
+    { address = 0x8214F770, size = 0xEC },
+    { address = 0x82167BA8, size = 0x310 },
+    { address = 0x82173A00, size = 0x238 },
+    { address = 0x821785E8, size = 0x1C4 },
+    { address = 0x82178C30, size = 0x120 },
+    { address = 0x82178D50, size = 0x210 },
+    { address = 0x82181AB8, size = 0x160 },
+    { address = 0x821855F8, size = 0xDC },
+    { address = 0x82186870, size = 0x70 },
+    { address = 0x82195740, size = 0x27C },
+    { address = 0x8219A8E8, size = 0x1F0 },
+    { address = 0x821A2880, size = 0x168 },
+    { address = 0x821B3340, size = 0x458 },
+    { address = 0x821BCDB8, size = 0xC0 },
+    { address = 0x821BEC08, size = 0xEC },
+    { address = 0x821BFF30, size = 0xCC },
+    { address = 0x821C0000, size = 0x180 },
+    { address = 0x821C0180, size = 0x148 },
+    { address = 0x821C0340, size = 0x61C },
+    { address = 0x821C0960, size = 0x258 },
+    { address = 0x821C0BF0, size = 0x234 },
+    { address = 0x821C0E28, size = 0x24C },
+    { address = 0x821C1078, size = 0x458 },
+    { address = 0x821C14D0, size = 0xBC },
+    { address = 0x821C1C18, size = 0x2F4 },
+    { address = 0x821C1F98, size = 0x744 },
+    { address = 0x821C28F0, size = 0x1A0 },
+    { address = 0x821C2A90, size = 0x91C },
+    { address = 0x821C33B0, size = 0x37C },
+    { address = 0x821CCEF0, size = 0x90 },
+    { address = 0x821D0CB8, size = 0x270 },
+    { address = 0x821D6C30, size = 0x94 },
+    { address = 0x8221D478, size = 0xE4 },
+    { address = 0x8222E290, size = 0x100 },
+    { address = 0x82232020, size = 0x21C },
+    { address = 0x82232240, size = 0x224 },
+    { address = 0x82235058, size = 0x90C },
+    { address = 0x82235968, size = 0x20C },
+    { address = 0x8223C888, size = 0x290 },
+    { address = 0x8223CD78, size = 0x138 },
+    { address = 0x8224DAB8, size = 0x178 },
+    { address = 0x82257618, size = 0x54 },
+    { address = 0x82257FF8, size = 0x50 },
+    { address = 0x8225BC20, size = 0x3A4 },
+    { address = 0x8225ED58, size = 0x15C },
+    { address = 0x82262008, size = 0x74 },
+    { address = 0x8226F160, size = 0x1BC },
+    { address = 0x82271B60, size = 0x178 },
+    { address = 0x82271CD8, size = 0x7C },
+    { address = 0x82273578, size = 0x80 },
+    { address = 0x82285A90, size = 0x148 },
+    { address = 0x8228AB90, size = 0xAC },
+    { address = 0x82298F58, size = 0x1EC },
+    { address = 0x8229D6C8, size = 0x1CC },
+    { address = 0x822A1108, size = 0x1B8 },
+    { address = 0x822A58F8, size = 0x158 },
+    { address = 0x822B4500, size = 0x1D0 },
+    { address = 0x822B64E8, size = 0x60 },
+    { address = 0x822BE668, size = 0x120 },
+    { address = 0x822C6F78, size = 0xCC },
+    { address = 0x822C7048, size = 0x6C },
+    { address = 0x822D3578, size = 0x70 },
+    { address = 0x822D6B38, size = 0x1B4 },
+    { address = 0x822D6DC0, size = 0x194 },
+    { address = 0x822D6F58, size = 0x1EC },
+    { address = 0x822D7148, size = 0x1E8 },
+    { address = 0x822E3018, size = 0x18C },
+    { address = 0x823006F8, size = 0xAC },
+    { address = 0x82301D78, size = 0xDC },
+    { address = 0x82313AA8, size = 0x244 },
+    { address = 0x8231BBD8, size = 0x74 },
+    { address = 0x8231BC50, size = 0x80 },
+    { address = 0x8231D278, size = 0x8C },
+    { address = 0x82339DE8, size = 0x254 },
+    { address = 0x82340C98, size = 0x14C },
+    { address = 0x82345FA8, size = 0x68 },
+    { address = 0x8235A8E8, size = 0x118 },
+    { address = 0x8235ADE8, size = 0x98 },
+    { address = 0x82362D20, size = 0x90 },
+    { address = 0x82363F00, size = 0x884 },
+    { address = 0x82391868, size = 0xE4 },
+    { address = 0x82399680, size = 0x2B0 },
+    { address = 0x823AF880, size = 0x84 },
+    { address = 0x82434480, size = 0x74 },
+    { address = 0x82435110, size = 0x4C },
+    { address = 0x82450050, size = 0x98 },
+    { address = 0x8249AF38, size = 0x154 },
+    { address = 0x824A29B0, size = 0x3F4 },
+    { address = 0x824A31E0, size = 0x64 },
+    { address = 0x824BFC08, size = 0x19C },
+    { address = 0x824C4B90, size = 0x2B0 },
+    { address = 0x824E70E0, size = 0xF4 },
+    { address = 0x824F5BA8, size = 0x1E8 },
+    { address = 0x82528810, size = 0x24C },
+    { address = 0x825BD9F0, size = 0xCC },
+]

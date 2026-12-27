@@ -1,0 +1,85 @@
+# XenonRecomp config for SoulCalibur V (Xbox 360). Title ID: 4E4D083D.
+# Paths are relative to this file. Build the `recompile_sc5` target to run it.
+[main]
+file_path = "../game/sc5/extracted/default.xex"
+out_directory_path = "../generated/ppc_sc5"
+switch_table_file_path = "SC5_switch_tables.toml"
+
+skip_lr = false
+skip_msr = false
+ctr_as_local = false
+xer_as_local = false
+reserved_as_local = false
+cr_as_local = false
+non_argument_as_local = false
+non_volatile_as_local = false
+
+# Register save/restore helpers (tools/find_helpers.py on the unpacked image; each pattern
+# matches once).
+restgprlr_14_address = 0x826659C0
+savegprlr_14_address = 0x82665970
+restfpr_14_address   = 0x82666EAC
+savefpr_14_address   = 0x82666E60
+restvmx_14_address   = 0x82667368
+savevmx_14_address   = 0x826670D0
+restvmx_64_address   = 0x826673FC
+savevmx_64_address   = 0x82667164
+
+# CRT setjmp/longjmp (MSVC CRT): setjmp stores f14 onwards at r3, longjmp loads them from r7.
+setjmp_address  = 0x826E25B0
+longjmp_address = 0x826E2290
+
+# Functions whose branches or switch tables leave the analyser's bounds, one entry per real
+# function (tools/find_leaf_bounds.py). None has a .pdata entry.
+functions = [
+    { address = 0x82122EC8, size = 0xB0 },
+    { address = 0x8214AFC8, size = 0x168 },
+    { address = 0x82150570, size = 0x258 },
+    { address = 0x8215B6C0, size = 0xAC },
+    { address = 0x8216F7A8, size = 0xC8 },
+    { address = 0x82171DB8, size = 0x144 },
+    { address = 0x821D7688, size = 0xB8 },
+    { address = 0x821DF1A8, size = 0x4F4 },
+    { address = 0x8221F0B0, size = 0x2F4 },
+    { address = 0x8222DE08, size = 0x88 },
+    { address = 0x8222E3F0, size = 0x1F0 },
+    { address = 0x8222E5E0, size = 0x220 },
+    { address = 0x82244C18, size = 0x1A8 },
+    { address = 0x8227C1E8, size = 0xC4 },
+    { address = 0x8227E160, size = 0xD8 },
+    { address = 0x822A5168, size = 0xA4 },
+    { address = 0x822A5600, size = 0x1F0 },
+    { address = 0x822B9228, size = 0xE8 },
+    { address = 0x822C7AB0, size = 0xE4 },
+    { address = 0x822D1BD0, size = 0x230 },
+    { address = 0x822D3D88, size = 0x22C },
+    { address = 0x822D3FB8, size = 0x1AC },
+    { address = 0x822D92C8, size = 0xF5C },
+    { address = 0x822F1F48, size = 0x198 },
+    { address = 0x82311780, size = 0x1B8 },
+    { address = 0x8231D1B8, size = 0x298 },
+    { address = 0x82325618, size = 0x154 },
+    { address = 0x82331130, size = 0xBC },
+    { address = 0x8234E7B8, size = 0x2D4 },
+    { address = 0x8234EA90, size = 0x1FC },
+    { address = 0x8234ED98, size = 0x298 },
+    { address = 0x82371E20, size = 0x178 },
+    { address = 0x823D7850, size = 0x1C8 },
+    { address = 0x82422DD0, size = 0x70 },
+    { address = 0x82422E40, size = 0x70 },
+    { address = 0x82431E68, size = 0x250 },
+    { address = 0x824320B8, size = 0x12C },
+    { address = 0x82444EC8, size = 0x14C },
+    { address = 0x82452090, size = 0x198 },
+    { address = 0x8246DAE8, size = 0x264 },
+    { address = 0x8246FF90, size = 0x124 },
+    { address = 0x824A4588, size = 0x13C },
+    { address = 0x824B0CF0, size = 0xE4 },
+    { address = 0x82552FF0, size = 0xA8 },
+    { address = 0x82563270, size = 0x90 },
+    { address = 0x82569440, size = 0x114 },
+    { address = 0x825D5870, size = 0x2E8 },
+    { address = 0x826167A8, size = 0x108 },
+    { address = 0x826187E8, size = 0xEC },
+    { address = 0x826E0068, size = 0x270 },
+]
