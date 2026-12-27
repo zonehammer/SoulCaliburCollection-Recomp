@@ -4681,7 +4681,7 @@ index ffc8eeffa..51383da6b 100644
    uint32_t primary_buffer_ptr_ = 0;
    uint32_t primary_buffer_size_ = 0;
 diff --git a/src/xenia/gpu/d3d12/d3d12_command_processor.cc b/src/xenia/gpu/d3d12/d3d12_command_processor.cc
-index 0ec70a7d1..5329fadcb 100644
+index 0ec70a7d1..2fc8289e9 100644
 --- a/src/xenia/gpu/d3d12/d3d12_command_processor.cc
 +++ b/src/xenia/gpu/d3d12/d3d12_command_processor.cc
 @@ -8,6 +8,9 @@
@@ -5213,8 +5213,8 @@ index 0ec70a7d1..5329fadcb 100644
 +    if (scc_draw_trace_frames > 0)
 +      FrTraceSkip(*vertex_shader, "no host vertices", index_count);
 +#endif
-+    return true;
-+  }
+     return true;
+   }
 +#if XE_WET_RUNTIME
 +  {
 +    uint64_t scc_key = pixel_shader ? pixel_shader->ucode_data_hash()
@@ -5237,8 +5237,8 @@ index 0ec70a7d1..5329fadcb 100644
 +  // Screen-edge frame (vignette / cinematic borders) switched off.
 +  if (FrIsBorderDraw(pixel_shader, scc_swap_count()) &&
 +      scc_hide_borders.load(std::memory_order_relaxed)) {
-     return true;
-   }
++    return true;
++  }
 +  // Film grain: scale the grain constant for this draw only (restored after,
 +  // through WriteRegister so the constant buffers see both changes).
 +  struct FrConstantRestore {
@@ -5370,7 +5370,7 @@ index 0ec70a7d1..5329fadcb 100644
    return true;
  }
  
-@@ -2492,6 +3020,16 @@ void D3D12CommandProcessor::InitializeTrace() {
+@@ -2492,6 +3020,18 @@ void D3D12CommandProcessor::InitializeTrace() {
    }
  }
  
@@ -5378,6 +5378,8 @@ index 0ec70a7d1..5329fadcb 100644
 +// SCC_DUMP_RESOLVES=<folder>: with a draw trace, save what every resolve wrote
 +// (at 1x, as it lies in guest memory) for comparing runs.
 +static bool scc_resolve_dump_only = false;
++// Set around FrReadbackResolve: the 1x result goes to shared memory, not the CPU.
++static bool scc_resolve_to_shared = false;
 +static const char* FrResolveDumpDir() {
 +  static const char* dir = std::getenv("SCC_DUMP_RESOLVES");
 +  return dir && *dir ? dir : nullptr;
@@ -5387,7 +5389,7 @@ index 0ec70a7d1..5329fadcb 100644
  bool D3D12CommandProcessor::IssueCopy() {
  #if XE_GPU_FINE_GRAINED_DRAW_SCOPES
    SCOPE_profile_cpu_f("gpu");
-@@ -2500,10 +3038,124 @@ bool D3D12CommandProcessor::IssueCopy() {
+@@ -2500,10 +3040,181 @@ bool D3D12CommandProcessor::IssueCopy() {
      return false;
    }
    uint32_t written_address, written_length;
@@ -5468,6 +5470,24 @@ index 0ec70a7d1..5329fadcb 100644
 +    // SCC_SKIP_ONE_OFF_DRAWS=1: as before (diagnostics).
 +    static const bool scc_skip_one_off =
 +        std::getenv("SCC_SKIP_ONE_OFF_DRAWS") != nullptr;
++    // SCC_RESOLVE_LOG=1: lists them (diagnostics).
++    static const bool scc_resolve_log = std::getenv("SCC_RESOLVE_LOG") != nullptr;
++    if (scc_resolve_log && !scc_recurring) {
++      const RegisterFile& scc_regs = *register_file_;
++      XELOGW(
++          "[ps {:016X}] ONE-OFF resolve to {:08X} +{:X} | dest format {} endian {} pitch {} "
++          "height {} | control {:08X} surface {:08X} colour info {:08X} | "
++          "scaled {}",
++          active_pixel_shader() ? active_pixel_shader()->ucode_data_hash() : 0,
++          written_address, written_length,
++          uint32_t(scc_copy_dest_info.copy_dest_format),
++          uint32_t(scc_copy_dest_info.copy_dest_endian),
++          scc_regs.values[XE_GPU_REG_RB_COPY_DEST_PITCH] & 0x3FFF,
++          (scc_regs.values[XE_GPU_REG_RB_COPY_DEST_PITCH] >> 16) & 0x3FFF,
++          scc_regs.values[XE_GPU_REG_RB_COPY_CONTROL],
++          scc_regs.values[XE_GPU_REG_RB_SURFACE_INFO],
++          scc_regs.values[XE_GPU_REG_RB_COLOR_INFO], scc_scaled ? 1 : 0);
++    }
 +    if (!scc_recurring && !scc_skip_one_off) {
 +      scc_wait_for_pipelines.store(true, std::memory_order_relaxed);
 +    }
@@ -5497,6 +5517,45 @@ index 0ec70a7d1..5329fadcb 100644
 +                       scc_scaled, true);
 +    return true;
 +  }
++  // SoulCalibur V colours a fighter's clothing on the GPU and compresses it there
++  // too: the DXT blocks are drawn as 16:16:16:16 float pixels over the texture
++  // they replace. With resolution scaling the result is in the scaled copy of
++  // memory only, where compressed textures are never read from, so the clothing
++  // stayed uncoloured. Such a picture is brought back to 1x in the ordinary copy.
++  // SCC_NO_BLOCK_DOWNSCALE=1 leaves it out (diagnostics).
++  static const bool scc_no_block_downscale =
++      std::getenv("SCC_NO_BLOCK_DOWNSCALE") != nullptr;
++  // SCC_DUMP_BLOCKS=1 with SCC_DUMP_RESOLVES=folder saves them all (diagnostics).
++  static const bool scc_dump_blocks = std::getenv("SCC_DUMP_BLOCKS") != nullptr;
++  if (scc_dump_blocks && FrResolveDumpDir() && written_length &&
++      !scc_recurring &&
++      scc_copy_dest_info.copy_dest_format ==
++          xenos::ColorFormat::k_16_16_16_16_FLOAT) {
++    scc_resolve_dump_only = true;
++    FrReadbackResolve(written_address, written_length, scc_copy_dest_info,
++                      scc_scaled);
++    scc_resolve_dump_only = false;
++  }
++  if (written_length && scc_scaled && !scc_recurring &&
++      !scc_no_block_downscale &&
++      scc_copy_dest_info.copy_dest_format ==
++          xenos::ColorFormat::k_16_16_16_16_FLOAT) {
++    // The shaders the translator knows (scc_snap_interpolators); any other one is
++    // named once in the log, for its blocks may be slightly off.
++    const uint64_t scc_ps =
++        active_pixel_shader() ? active_pixel_shader()->ucode_data_hash() : 0;
++    static uint64_t scc_ps_named = 0;
++    if (scc_ps != UINT64_C(0x0C5EDB4005FA1717) &&
++        scc_ps != UINT64_C(0x460BC7DE11AF2384) && scc_ps != scc_ps_named) {
++      scc_ps_named = scc_ps;
++      XELOGW("Compressed textures drawn by an unknown shader {:016X}", scc_ps);
++    }
++    scc_resolve_to_shared = true;
++    FrReadbackResolve(written_address, written_length, scc_copy_dest_info,
++                      scc_scaled);
++    scc_resolve_to_shared = false;
++    return true;
++  }
 +  if (written_length && !scc_recurring &&
 +      scc_readback_resolve.load(std::memory_order_relaxed)) {
 +    FrReadbackResolve(written_address, written_length, scc_copy_dest_info,
@@ -5512,7 +5571,7 @@ index 0ec70a7d1..5329fadcb 100644
    if (cvars::d3d12_readback_resolve &&
        !texture_cache_->IsDrawResolutionScaled() && written_length) {
      // Read the resolved data on the CPU.
-@@ -2663,6 +3315,21 @@ bool D3D12CommandProcessor::BeginSubmission(bool is_guest_command) {
+@@ -2663,6 +3374,21 @@ bool D3D12CommandProcessor::BeginSubmission(bool is_guest_command) {
        }
        frame_completed_ = frame;
      }
@@ -5534,7 +5593,7 @@ index 0ec70a7d1..5329fadcb 100644
    }
  
    if (!submission_open_) {
-@@ -2672,6 +3339,12 @@ bool D3D12CommandProcessor::BeginSubmission(bool is_guest_command) {
+@@ -2672,6 +3398,12 @@ bool D3D12CommandProcessor::BeginSubmission(bool is_guest_command) {
      // end of the submission (when async pipeline creation requests are
      // fulfilled).
      deferred_command_list_.Reset();
@@ -5547,7 +5606,7 @@ index 0ec70a7d1..5329fadcb 100644
  
      // Reset cached state of the command list.
      ff_viewport_update_needed_ = true;
-@@ -2790,6 +3463,24 @@ bool D3D12CommandProcessor::EndSubmission(bool is_swap) {
+@@ -2790,6 +3522,24 @@ bool D3D12CommandProcessor::EndSubmission(bool is_swap) {
      // destroyed between frames.
      SubmitBarriers();
  
@@ -5572,7 +5631,7 @@ index 0ec70a7d1..5329fadcb 100644
      // TODO(Triang3l): Error checking.
  
      ID3D12CommandQueue* direct_queue = provider.GetDirectQueue();
-@@ -2840,6 +3531,25 @@ bool D3D12CommandProcessor::EndSubmission(bool is_swap) {
+@@ -2840,6 +3590,25 @@ bool D3D12CommandProcessor::EndSubmission(bool is_swap) {
        pix_capturing_ = false;
      }
      frame_open_ = false;
@@ -5598,7 +5657,7 @@ index 0ec70a7d1..5329fadcb 100644
      // Submission already closed now, so minus 1.
      closed_frame_submissions_[(frame_current_++) % kQueueFrames] =
          GetCurrentSubmission() - 1;
-@@ -2882,6 +3592,145 @@ bool D3D12CommandProcessor::EndSubmission(bool is_swap) {
+@@ -2882,6 +3651,145 @@ bool D3D12CommandProcessor::EndSubmission(bool is_swap) {
    return true;
  }
  
@@ -5744,7 +5803,7 @@ index 0ec70a7d1..5329fadcb 100644
  bool D3D12CommandProcessor::CanEndSubmissionImmediately() const {
    return !submission_open_ || !pipeline_cache_->IsCreatingPipelines();
  }
-@@ -3185,6 +4034,23 @@ void D3D12CommandProcessor::UpdateSystemConstantValues(
+@@ -3185,6 +4093,23 @@ void D3D12CommandProcessor::UpdateSystemConstantValues(
      system_constants_.ndc_scale[i] = viewport_info.ndc_scale[i];
      system_constants_.ndc_offset[i] = viewport_info.ndc_offset[i];
    }
@@ -5768,7 +5827,7 @@ index 0ec70a7d1..5329fadcb 100644
  
    // Point size.
    if (vgt_draw_initiator.prim_type == xenos::PrimitiveType::kPointList) {
-@@ -3227,6 +4093,29 @@ void D3D12CommandProcessor::UpdateSystemConstantValues(
+@@ -3227,6 +4152,29 @@ void D3D12CommandProcessor::UpdateSystemConstantValues(
          point_screen_diameter_to_ndc_radius_x;
      system_constants_.point_screen_diameter_to_ndc_radius[1] =
          point_screen_diameter_to_ndc_radius_y;
@@ -5798,7 +5857,7 @@ index 0ec70a7d1..5329fadcb 100644
    }
  
    // Texture signedness / gamma.
-@@ -4311,6 +5200,262 @@ bool D3D12CommandProcessor::UpdateBindings(const D3D12Shader* vertex_shader,
+@@ -4311,6 +5259,285 @@ bool D3D12CommandProcessor::UpdateBindings(const D3D12Shader* vertex_shader,
    return true;
  }
  
@@ -5934,9 +5993,11 @@ index 0ec70a7d1..5329fadcb 100644
 +    }
 +    readback_buffer = slot->buffer.Get();
 +  } else {
-+    readback_buffer = RequestReadbackBuffer(readback_length);
++    readback_buffer = scc_resolve_to_shared
++                          ? nullptr
++                          : RequestReadbackBuffer(readback_length);
 +  }
-+  if (!readback_buffer) {
++  if (!readback_buffer && !scc_resolve_to_shared) {
 +    return;
 +  }
 +  if (is_scaled) {
@@ -5951,6 +6012,10 @@ index 0ec70a7d1..5329fadcb 100644
 +    constants.scale_y = texture_cache_->draw_resolution_scale_y();
 +    constants.pixel_size_log2 = pixel_size_log2;
 +    constants.tile_count = tile_count;
++    // Of a scaled pixel's samples the middle one (3x): the shader that packs the
++    // blocks works out its source texels from the pixel's centre.
++    constants.half_pixel_offset =
++        scc_resolve_to_shared || scc_resolve_dump_only ? 1 : 0;
 +    deferred_command_list_.D3DSetComputeRoot32BitConstants(
 +        0, sizeof(constants) / sizeof(uint32_t), &constants, 0);
 +    deferred_command_list_.D3DSetComputeRootShaderResourceView(1,
@@ -5961,9 +6026,18 @@ index 0ec70a7d1..5329fadcb 100644
 +    PushTransitionBarrier(scc_downscale_buffer_.Get(),
 +                          D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
 +                          D3D12_RESOURCE_STATE_COPY_SOURCE);
++    if (scc_resolve_to_shared) {
++      shared_memory_->UseAsCopyDestination();
++    }
 +    SubmitBarriers();
-+    deferred_command_list_.D3DCopyBufferRegion(
-+        readback_buffer, 0, scc_downscale_buffer_.Get(), 0, readback_length);
++    if (scc_resolve_to_shared) {
++      deferred_command_list_.D3DCopyBufferRegion(
++          shared_memory_->GetBuffer(), written_address,
++          scc_downscale_buffer_.Get(), 0, readback_length);
++    } else {
++      deferred_command_list_.D3DCopyBufferRegion(
++          readback_buffer, 0, scc_downscale_buffer_.Get(), 0, readback_length);
++    }
 +    PushTransitionBarrier(scc_downscale_buffer_.Get(),
 +                          D3D12_RESOURCE_STATE_COPY_SOURCE,
 +                          D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
@@ -5976,6 +6050,14 @@ index 0ec70a7d1..5329fadcb 100644
 +    deferred_command_list_.D3DCopyBufferRegion(
 +        readback_buffer, 0, shared_memory_->GetBuffer(), written_address,
 +        readback_length);
++  }
++  if (scc_resolve_to_shared) {
++    static bool logged = false;
++    if (!logged) {
++      logged = true;
++      XELOGW("Compressed textures drawn by the GPU: brought back to 1x");
++    }
++    return;
 +  }
 +  if (deferred) {
 +    slot->address = written_address;
@@ -6061,7 +6143,7 @@ index 0ec70a7d1..5329fadcb 100644
  ID3D12Resource* D3D12CommandProcessor::RequestReadbackBuffer(uint32_t size) {
    if (size == 0) {
      return nullptr;
-@@ -4359,6 +5504,615 @@ void D3D12CommandProcessor::WriteGammaRampSRV(
+@@ -4359,6 +5586,615 @@ void D3D12CommandProcessor::WriteGammaRampSRV(
    device->CreateShaderResourceView(gamma_ramp_buffer_.Get(), &desc, handle);
  }
  
@@ -7076,6 +7158,20 @@ index 901d45925..dcb798050 100644
    if (upload_page_ranges.empty()) {
      return true;
    }
+diff --git a/src/xenia/gpu/d3d12/d3d12_shared_memory.h b/src/xenia/gpu/d3d12/d3d12_shared_memory.h
+index fbb7e51b2..c63982c98 100644
+--- a/src/xenia/gpu/d3d12/d3d12_shared_memory.h
++++ b/src/xenia/gpu/d3d12/d3d12_shared_memory.h
+@@ -64,6 +64,9 @@ class D3D12SharedMemory : public SharedMemory {
+   void UseAsCopySource() {
+     CommitUAVWritesAndTransitionBuffer(D3D12_RESOURCE_STATE_COPY_SOURCE);
+   }
++  void UseAsCopyDestination() {
++    CommitUAVWritesAndTransitionBuffer(D3D12_RESOURCE_STATE_COPY_DEST);
++  }
+   // Must be called when doing draws/dispatches modifying data within the shared
+   // memory buffer as a UAV, to make sure that when UseForWriting is called the
+   // next time, a UAV barrier will be done, and subsequent overlapping UAV
 diff --git a/src/xenia/gpu/d3d12/d3d12_texture_cache.cc b/src/xenia/gpu/d3d12/d3d12_texture_cache.cc
 index b96c200b9..2ab36a800 100644
 --- a/src/xenia/gpu/d3d12/d3d12_texture_cache.cc
@@ -24610,10 +24706,86 @@ index deb1b76f9..74c550aa0 100644
  // polygon offset for the face which likely needs the offset the most (and that
  // will not be culled). The values returned will have the units of the original
 diff --git a/src/xenia/gpu/dxbc_shader_translator.cc b/src/xenia/gpu/dxbc_shader_translator.cc
-index 96b7759e6..72d64bb4d 100644
+index 96b7759e6..70db0603e 100644
 --- a/src/xenia/gpu/dxbc_shader_translator.cc
 +++ b/src/xenia/gpu/dxbc_shader_translator.cc
-@@ -727,10 +727,32 @@ void DxbcShaderTranslator::StartPixelShader() {
+@@ -686,10 +686,62 @@ void DxbcShaderTranslator::StartPixelShader() {
+   // references them after only initializing them conditionally, and copy
+   // interpolants to GPRs.
+   uint32_t interpolator_mask = GetModificationInterpolatorMask();
++#if XE_WET_RUNTIME
++  // SoulCalibur V packs its coloured clothing textures into DXT blocks with these
++  // two pixel shaders, one guest pixel for 8 bytes of blocks. They round the
++  // interpolated position, which is a whole number at each guest pixel's centre.
++  // With resolution scaling the host pixels lie beside it, or (at 3x) a rounding
++  // error below it, and the blocks came out shifted, or with colour and alpha
++  // swapped (pink patches). Every host pixel gets the value at the centre of its
++  // guest pixel, plus a very little to stay on the right side of the whole number.
++  const uint64_t scc_ps_hash = current_shader().ucode_data_hash();
++  const bool scc_snap_interpolators =
++      (draw_resolution_scale_x_ > 1 || draw_resolution_scale_y_ > 1) &&
++      (scc_ps_hash == UINT64_C(0x0C5EDB4005FA1717) ||
++       scc_ps_hash == UINT64_C(0x460BC7DE11AF2384));
++  uint32_t scc_snap_offset = UINT32_MAX, scc_snap_derivative = UINT32_MAX;
++  if (scc_snap_interpolators) {
++    scc_snap_offset = PushSystemTemp();
++    scc_snap_derivative = PushSystemTemp();
++    const float scc_x = float(draw_resolution_scale_x_);
++    const float scc_y = float(draw_resolution_scale_y_);
++    in_position_used_ |= 0b0011;
++    // floor(position / scale) * scale + scale * (0.5 + 1/128) - position
++    a_.OpMul(dxbc::Dest::R(scc_snap_offset, 0b0011),
++             dxbc::Src::V1D(in_reg_ps_position_),
++             dxbc::Src::LF(1.0f / scc_x, 1.0f / scc_y, 0.0f, 0.0f));
++    a_.OpRoundNI(dxbc::Dest::R(scc_snap_offset, 0b0011),
++                 dxbc::Src::R(scc_snap_offset));
++    a_.OpMAd(dxbc::Dest::R(scc_snap_offset, 0b0011),
++             dxbc::Src::R(scc_snap_offset),
++             dxbc::Src::LF(scc_x, scc_y, 0.0f, 0.0f),
++             dxbc::Src::LF(scc_x * 0.5078125f, scc_y * 0.5078125f, 0.0f, 0.0f));
++    a_.OpAdd(dxbc::Dest::R(scc_snap_offset, 0b0011),
++             dxbc::Src::R(scc_snap_offset),
++             -dxbc::Src::V1D(in_reg_ps_position_));
++  }
++#endif
+   for (uint32_t i = 0; i < register_count(); ++i) {
+     if (i == param_gen_interpolator) {
+       continue;
+     }
++#if XE_WET_RUNTIME
++    if (scc_snap_interpolators && !uses_register_dynamic_addressing &&
++        i < xenos::kMaxInterpolators &&
++        (interpolator_mask & (UINT32_C(1) << i))) {
++      dxbc::Src scc_in(dxbc::Src::V1D(
++          in_reg_ps_interpolators_ +
++          xe::bit_count(interpolator_mask & ((UINT32_C(1) << i) - 1))));
++      a_.OpDerivRTXCoarse(dxbc::Dest::R(scc_snap_derivative), scc_in);
++      a_.OpMAd(dxbc::Dest::R(i), dxbc::Src::R(scc_snap_derivative),
++               dxbc::Src::R(scc_snap_offset, dxbc::Src::kXXXX), scc_in);
++      a_.OpDerivRTYCoarse(dxbc::Dest::R(scc_snap_derivative), scc_in);
++      a_.OpMAd(dxbc::Dest::R(i), dxbc::Src::R(scc_snap_derivative),
++               dxbc::Src::R(scc_snap_offset, dxbc::Src::kYYYY),
++               dxbc::Src::R(i));
++      continue;
++    }
++#endif
+     a_.OpMov(uses_register_dynamic_addressing ? dxbc::Dest::X(0, i)
+                                               : dxbc::Dest::R(i),
+              (i < xenos::kMaxInterpolators &&
+@@ -700,6 +752,12 @@ void DxbcShaderTranslator::StartPixelShader() {
+                  : dxbc::Src::LF(0.0f));
+   }
+ 
++#if XE_WET_RUNTIME
++  if (scc_snap_interpolators) {
++    PopSystemTemp(2);
++  }
++#endif
++
+   // Write the pixel parameters to the specified interpolator register
+   // (PsParamGen). The negate modified in DXBC flips the sign bit, so it can be
+   // used to write the flags.
+@@ -727,10 +785,32 @@ void DxbcShaderTranslator::StartPixelShader() {
        // Revert resolution scale - after truncating, so if the pixel position
        // is passed to tfetch (assuming the game doesn't round it by itself),
        // it will be sampled with higher resolution too.
@@ -24646,7 +24818,7 @@ index 96b7759e6..72d64bb4d 100644
      }
      if (shader_modification.pixel.param_gen_point) {
        // A point - always front-facing (the upper bit of X is 0), not a line
-@@ -3645,8 +3667,13 @@ void DxbcShaderTranslator::WriteShaderCode() {
+@@ -3645,8 +3725,13 @@ void DxbcShaderTranslator::WriteShaderCode() {
        if (interpolator_index >= register_count()) {
          break;
        }
