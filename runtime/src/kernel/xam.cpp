@@ -204,7 +204,11 @@ GUEST_IMPORT(XamUserGetSigninInfo)
     Zero(info, 0x28);
     if (Arg(ctx, 0) != 0)
         return Ret(ctx, 0x80070525); // X_E_NO_SUCH_USER
-    St64(info, kXuid);
+    // Flag 1 asks for the online ID only, which a local profile doesn't have, and
+    // flag 2 for the offline one. SoulCalibur V compares the two: with the same ID
+    // for both it takes the profile for one that is changing, and waits after Start.
+    if ((Arg(ctx, 1) & 3) != 1)
+        St64(info, kXuid);
     St32(info + 0xC, 1); // signed in locally
     WriteCString(info + 0x18, "Player");
     Ret(ctx, 0);

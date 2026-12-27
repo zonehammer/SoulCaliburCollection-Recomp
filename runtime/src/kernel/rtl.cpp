@@ -372,6 +372,9 @@ GUEST_IMPORT(RtlNtStatusToDosError)
     case STATUS_BUFFER_TOO_SMALL:      r = ERROR_INSUFFICIENT_BUFFER; break;
     case STATUS_OBJECT_NAME_COLLISION: r = 183; break;   // ERROR_ALREADY_EXISTS
     case STATUS_NOT_IMPLEMENTED:       r = 120; break;
+    // ERROR_PROC_NOT_FOUND: SoulCalibur V asks the console to check its disc, and
+    // takes this answer (an older console without that check) for a good disc.
+    case STATUS_PROCEDURE_NOT_FOUND:   r = 127; break;
     default:
         r = (s & 0xFFFF0000) == 0x80070000 ? (s & 0xFFFF) : 317; // ERROR_MR_MID_NOT_FOUND
         break;
