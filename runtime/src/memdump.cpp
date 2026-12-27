@@ -5,6 +5,7 @@
 // virtual and system heaps (0x10000000-0x7F000000).
 #include "log.h"
 #include "memory.h"
+#include "module.h"
 
 #include <atomic>
 #include <cstdint>
@@ -77,6 +78,7 @@ namespace scc
             a = end;
         }
 #endif
+        Put(f, g_module.imageBase, g_mem.base + g_module.imageBase, g_module.imageSize);   // the program and its globals
         std::fclose(f);
         Log("Memory dump: %s (%d ranges, %llu MB)", path, ranges, (unsigned long long)(total >> 20));
     }

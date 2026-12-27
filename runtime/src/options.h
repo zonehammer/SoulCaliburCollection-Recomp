@@ -79,6 +79,8 @@ namespace scc::options
     void SetSquadGod(bool v);
     bool UnlockChapters();
     void SetUnlockChapters(bool v);
+    bool StopClock();               // SoulCalibur (sc_cheats.cpp)
+    void SetStopClock(bool v);
     bool OneHitKills();
     void SetOneHitKills(bool v);
     bool InfiniteTequila();

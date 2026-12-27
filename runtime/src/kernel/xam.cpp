@@ -255,6 +255,9 @@ GUEST_IMPORT(XamInputGetCapabilities)
 // The buttons the game last read from controller 0 (kernel/gpu.cpp: pause
 // menu quit). Keyboard keys are already mapped in.
 namespace scc { std::atomic<uint16_t> g_guestPadButtons{ 0 }; }
+#if GAME_SC
+namespace scc { void CheatsPoll(); }   // sc_cheats.cpp
+#endif
 
 
 // XamInputGetState(user, flags, X_INPUT_STATE*)
@@ -278,6 +281,10 @@ GUEST_IMPORT(XamInputGetState)
         return Ret(ctx, ERROR_DEVICE_NOT_CONNECTED);
     if (user == 0)
         g_guestPadButtons = s.buttons;
+#if GAME_SC
+    if (user == 0)
+        scc::CheatsPoll();
+#endif
     St32(state + 0, s.packet);
     St16(state + 4, s.buttons);
     St8(state + 6, s.leftTrigger);
