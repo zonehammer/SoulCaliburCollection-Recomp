@@ -32,6 +32,7 @@
 #endif
 #if GAME_SOTL || GAME_SC
 #include "scc_prompt_icons.h"
+#include "sc_side.h"
 #endif
 
 #include <algorithm>
@@ -847,6 +848,10 @@ namespace scc::prompts
     {
 #if GAME_SOTL || GAME_SC
         DumpIcon(format, w, h, tiled, endian, pitch, data);
+#if GAME_SC4
+        if (int kind = scc::side::Ours(data))
+            return scc::side::Picture(kind, format, w, h, tiled, endian, pitch, data, scale, rgba);
+#endif
         return ButtonTexture(format, w, h, tiled, endian, pitch, data, scale, rgba);
 #endif
 #if GAME_QT

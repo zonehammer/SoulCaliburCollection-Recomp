@@ -73,7 +73,8 @@ endif()
 
 add_executable(${G}Recomp ${SCC_RUNTIME_SOURCES} ${SCC_STUBS_CPP})
 # The F1 menu's pictures, inside the program (menu_art.cpp).
-file(GLOB SCC_ART_FILES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/launcher/art/*.png)
+file(GLOB SCC_ART_FILES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/launcher/art/*.png
+     ${CMAKE_SOURCE_DIR}/launcher/art_side/*.png)
 set_source_files_properties(${SCC_RUNTIME_DIR}/src/menu_art.cpp PROPERTIES
                             COMPILE_DEFINITIONS "SCC_ART_DIR=\"${CMAKE_SOURCE_DIR}/launcher\"" OBJECT_DEPENDS "${SCC_ART_FILES}")
 if(WIN32)

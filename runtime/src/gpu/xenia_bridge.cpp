@@ -3299,6 +3299,8 @@ namespace scc::prompts
                         const uint8_t* data, uint32_t& scale, std::vector<uint8_t>* rgba);
 }
 
+#include "sc_side.h"
+
 namespace scc::hdmap
 {
     bool Replace(uint32_t format, uint32_t w, uint32_t h, bool tiled, uint32_t endian, uint32_t pitch,
@@ -3357,6 +3359,9 @@ namespace scc::renderer
                                                std::vector<uint8_t>* rgba) {
                 return scc::prompts::ReplaceTexture(format, w, h, tiled, endian, pitch, data, scale, rgba);
             };
+#if GAME_SC4
+        xe::gpu::scc_draw_texture = scc::side::DrawTexture;
+#endif
 #if GAME_DWG3
         // The mission map and its icons in high resolution.
         xe::gpu::scc_texture_replace = [](uint32_t format, uint32_t w, uint32_t h, bool tiled, uint32_t endian,
@@ -3471,6 +3476,9 @@ namespace scc::renderer
         if (!physical)
             return false;
         s_memory = std::make_unique<xe::Memory>(membase, physical);
+#if GAME_SC4
+        scc::side::SetWindow(physical);
+#endif
         renderer_host::SetPhysicalWriteCallback(OnPhysicalWrite);
 #if GAME_DS
         // Fracture's final scene pass (MultiGradeFinalScenePass: the 1280x720

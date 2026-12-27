@@ -17,13 +17,17 @@ ART(menu, "art/menu.png")
 ART(box, "art/box.png")
 ART(bar, "art/bar.png")
 ART(stroke, "art/stroke.png")
+// The side select screen's (sc_side.cpp).
+ART(side_playstation, "art_side/side_playstation.png")
+ART(side_keyboard, "art_side/side_keyboard.png")
 
 namespace scc::menu_art
 {
     const File* Find(const char* name)
     {
 #define FILE_(n) { #n, scc_art_##n, size_t(scc_art_##n##_end - scc_art_##n) }
-        static const File files[] = { FILE_(menu), FILE_(box), FILE_(bar), FILE_(stroke) };
+        static const File files[] = { FILE_(menu), FILE_(box), FILE_(bar), FILE_(stroke),
+                                      FILE_(side_playstation), FILE_(side_keyboard) };
         for (const File& f : files)
             if (!std::strcmp(f.name, name))
                 return &f;

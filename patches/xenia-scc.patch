@@ -3653,7 +3653,7 @@ index 8f6087b05..47c87eec0 100644
  
  static void set_name(HANDLE thread, const std::string_view name) {
 diff --git a/src/xenia/gpu/command_processor.cc b/src/xenia/gpu/command_processor.cc
-index ce08d19bd..cfd120a2a 100644
+index ce08d19bd..17b296c84 100644
 --- a/src/xenia/gpu/command_processor.cc
 +++ b/src/xenia/gpu/command_processor.cc
 @@ -9,6 +9,15 @@
@@ -3680,7 +3680,7 @@ index ce08d19bd..cfd120a2a 100644
  #include "xenia/gpu/xenos.h"
  #include "xenia/kernel/kernel_state.h"
  #include "xenia/kernel/user_module.h"
-@@ -32,6 +42,437 @@
+@@ -32,6 +42,439 @@
  namespace xe {
  namespace gpu {
  
@@ -4026,6 +4026,8 @@ index ce08d19bd..cfd120a2a 100644
 +void (*scc_texture_seen)(uint32_t, uint8_t*, uint32_t, uint32_t, uint32_t,
 +                         bool, uint32_t, uint32_t, uint32_t, uint8_t*, uint32_t,
 +                         uint32_t) = nullptr;
++uint32_t (*scc_draw_texture)(uint32_t, uint32_t, uint32_t, uint32_t,
++                             float) = nullptr;
 +std::atomic<bool> scc_texture_recheck{false};
 +std::atomic<bool> scc_texture_hd_refresh{false};
 +bool (*scc_texture_replace)(uint32_t, uint32_t, uint32_t, bool, uint32_t,
@@ -4118,7 +4120,7 @@ index ce08d19bd..cfd120a2a 100644
  using namespace xe::gpu::xenos;
  
  CommandProcessor::CommandProcessor(GraphicsSystem* graphics_system,
-@@ -244,6 +685,7 @@ void CommandProcessor::WorkerThreadMain() {
+@@ -244,6 +687,7 @@ void CommandProcessor::WorkerThreadMain() {
        xe::store_and_swap<uint32_t>(
            memory_->TranslatePhysical(read_ptr_writeback_ptr_), read_ptr_index_);
      }
@@ -4126,7 +4128,7 @@ index ce08d19bd..cfd120a2a 100644
  
      // FIXME: We're supposed to process the WAIT_UNTIL register at this point,
      // but no games seem to actually use it.
-@@ -349,6 +791,7 @@ void CommandProcessor::WriteRegister(uint32_t index, uint32_t value) {
+@@ -349,6 +793,7 @@ void CommandProcessor::WriteRegister(uint32_t index, uint32_t value) {
        uint32_t scratch_addr = regs.values[XE_GPU_REG_SCRATCH_ADDR];
        uint32_t mem_addr = scratch_addr + (scratch_reg * 4);
        xe::store_and_swap<uint32_t>(memory_->TranslatePhysical(mem_addr), value);
@@ -4134,7 +4136,7 @@ index ce08d19bd..cfd120a2a 100644
      }
    } else {
      switch (index) {
-@@ -633,6 +1076,26 @@ bool CommandProcessor::ExecutePacket(RingBuffer* reader) {
+@@ -633,6 +1078,26 @@ bool CommandProcessor::ExecutePacket(RingBuffer* reader) {
    }
  }
  
@@ -4161,7 +4163,7 @@ index ce08d19bd..cfd120a2a 100644
  bool CommandProcessor::ExecutePacketType0(RingBuffer* reader, uint32_t packet) {
    // Type-0 packet.
    // Write count registers in sequence to the registers starting at
-@@ -650,6 +1113,13 @@ bool CommandProcessor::ExecutePacketType0(RingBuffer* reader, uint32_t packet) {
+@@ -650,6 +1115,13 @@ bool CommandProcessor::ExecutePacketType0(RingBuffer* reader, uint32_t packet) {
  
    uint32_t base_index = (packet & 0x7FFF);
    uint32_t write_one_reg = (packet >> 15) & 0x1;
@@ -4175,7 +4177,7 @@ index ce08d19bd..cfd120a2a 100644
    for (uint32_t m = 0; m < count; m++) {
      uint32_t reg_data = reader->ReadAndSwap<uint32_t>();
      uint32_t target_index = write_one_reg ? base_index : base_index + m;
-@@ -743,21 +1213,26 @@ bool CommandProcessor::ExecutePacketType3(RingBuffer* reader, uint32_t packet) {
+@@ -743,21 +1215,26 @@ bool CommandProcessor::ExecutePacketType3(RingBuffer* reader, uint32_t packet) {
        break;
      case PM4_MEM_WRITE:
        result = ExecutePacketType3_MEM_WRITE(reader, packet, count);
@@ -4202,7 +4204,7 @@ index ce08d19bd..cfd120a2a 100644
        break;
      case PM4_DRAW_INDX:
        result = ExecutePacketType3_DRAW_INDX(reader, packet, count);
-@@ -932,11 +1407,49 @@ bool CommandProcessor::ExecutePacketType3_XE_SWAP(RingBuffer* reader,
+@@ -932,11 +1409,49 @@ bool CommandProcessor::ExecutePacketType3_XE_SWAP(RingBuffer* reader,
    uint32_t frontbuffer_ptr = reader->ReadAndSwap<uint32_t>();
    uint32_t frontbuffer_width = reader->ReadAndSwap<uint32_t>();
    uint32_t frontbuffer_height = reader->ReadAndSwap<uint32_t>();
@@ -4253,7 +4255,7 @@ index ce08d19bd..cfd120a2a 100644
    return true;
  }
  
-@@ -974,7 +1487,24 @@ bool CommandProcessor::ExecutePacketType3_WAIT_REG_MEM(RingBuffer* reader,
+@@ -974,7 +1489,24 @@ bool CommandProcessor::ExecutePacketType3_WAIT_REG_MEM(RingBuffer* reader,
                  : register_file_->values[poll_reg_addr];
  
    bool matched = false;
@@ -4278,7 +4280,7 @@ index ce08d19bd..cfd120a2a 100644
      uint32_t value = value_ref;
      if (is_memory) {
        trace_writer_.WriteMemoryRead(CpuToGpu(poll_reg_addr & ~uint32_t(0x3)),
-@@ -1013,16 +1543,41 @@ bool CommandProcessor::ExecutePacketType3_WAIT_REG_MEM(RingBuffer* reader,
+@@ -1013,16 +1545,41 @@ bool CommandProcessor::ExecutePacketType3_WAIT_REG_MEM(RingBuffer* reader,
          matched = true;
          break;
      }
@@ -4320,7 +4322,7 @@ index ce08d19bd..cfd120a2a 100644
          xe::threading::SyncMemory();
          ReturnFromWait();
  
-@@ -1035,6 +1590,17 @@ bool CommandProcessor::ExecutePacketType3_WAIT_REG_MEM(RingBuffer* reader,
+@@ -1035,6 +1592,17 @@ bool CommandProcessor::ExecutePacketType3_WAIT_REG_MEM(RingBuffer* reader,
        }
      }
    } while (!matched);
@@ -4338,7 +4340,7 @@ index ce08d19bd..cfd120a2a 100644
  
    return true;
  }
-@@ -1271,7 +1837,27 @@ bool CommandProcessor::ExecutePacketType3_EVENT_WRITE_ZPD(RingBuffer* reader,
+@@ -1271,7 +1839,27 @@ bool CommandProcessor::ExecutePacketType3_EVENT_WRITE_ZPD(RingBuffer* reader,
      // Older versions of D3D also checks for ZFail (4D5307D5).
      bool is_end_via_z_fail = pSampleCounts->ZFail_A == kQueryFinished &&
                               pSampleCounts->ZFail_B == kQueryFinished;
@@ -4366,7 +4368,7 @@ index ce08d19bd..cfd120a2a 100644
      if (is_end_via_z_pass || is_end_via_z_fail) {
        pSampleCounts->ZPass_A = fake_sample_count;
        pSampleCounts->Total_A = fake_sample_count;
-@@ -1377,11 +1963,51 @@ bool CommandProcessor::ExecutePacketType3Draw(RingBuffer* reader,
+@@ -1377,11 +1965,51 @@ bool CommandProcessor::ExecutePacketType3Draw(RingBuffer* reader,
        // shader has memexport.
        // TODO(Triang3l || JoelLinn): Handle this properly in the render
        // backends.
@@ -4418,7 +4420,7 @@ index ce08d19bd..cfd120a2a 100644
        if (!draw_succeeded) {
          XELOGE("{}({}, {}, {}): Failed in backend", opcode_name,
                 vgt_draw_initiator.num_indices,
-@@ -1455,10 +2081,14 @@ bool CommandProcessor::ExecutePacketType3_SET_CONSTANT(RingBuffer* reader,
+@@ -1455,10 +2083,14 @@ bool CommandProcessor::ExecutePacketType3_SET_CONSTANT(RingBuffer* reader,
        reader->AdvanceRead((count - 1) * sizeof(uint32_t));
        return true;
    }
@@ -4433,7 +4435,7 @@ index ce08d19bd..cfd120a2a 100644
    return true;
  }
  
-@@ -1467,10 +2097,14 @@ bool CommandProcessor::ExecutePacketType3_SET_CONSTANT2(RingBuffer* reader,
+@@ -1467,10 +2099,14 @@ bool CommandProcessor::ExecutePacketType3_SET_CONSTANT2(RingBuffer* reader,
                                                          uint32_t count) {
    uint32_t offset_type = reader->ReadAndSwap<uint32_t>();
    uint32_t index = offset_type & 0xFFFF;
@@ -4448,7 +4450,7 @@ index ce08d19bd..cfd120a2a 100644
    return true;
  }
  
-@@ -1506,11 +2140,20 @@ bool CommandProcessor::ExecutePacketType3_LOAD_ALU_CONSTANT(RingBuffer* reader,
+@@ -1506,11 +2142,20 @@ bool CommandProcessor::ExecutePacketType3_LOAD_ALU_CONSTANT(RingBuffer* reader,
        return true;
    }
    trace_writer_.WriteMemoryRead(CpuToGpu(address), size_dwords * 4);
@@ -4469,7 +4471,7 @@ index ce08d19bd..cfd120a2a 100644
    return true;
  }
  
-@@ -1518,10 +2161,14 @@ bool CommandProcessor::ExecutePacketType3_SET_SHADER_CONSTANTS(
+@@ -1518,10 +2163,14 @@ bool CommandProcessor::ExecutePacketType3_SET_SHADER_CONSTANTS(
      RingBuffer* reader, uint32_t packet, uint32_t count) {
    uint32_t offset_type = reader->ReadAndSwap<uint32_t>();
    uint32_t index = offset_type & 0xFFFF;
@@ -4485,7 +4487,7 @@ index ce08d19bd..cfd120a2a 100644
  }
  
 diff --git a/src/xenia/gpu/command_processor.h b/src/xenia/gpu/command_processor.h
-index ffc8eeffa..51383da6b 100644
+index ffc8eeffa..8c2d8c4a0 100644
 --- a/src/xenia/gpu/command_processor.h
 +++ b/src/xenia/gpu/command_processor.h
 @@ -10,6 +10,7 @@
@@ -4496,7 +4498,7 @@ index ffc8eeffa..51383da6b 100644
  #include <atomic>
  #include <cstring>
  #include <functional>
-@@ -35,9 +36,121 @@ class ByteStream;
+@@ -35,9 +36,126 @@ class ByteStream;
  
  namespace gpu {
  
@@ -4571,6 +4573,11 @@ index ffc8eeffa..51383da6b 100644
 +extern bool (*scc_texture_replace)(uint32_t, uint32_t, uint32_t, bool,
 +                                    uint32_t, uint32_t, const uint8_t*,
 +                                    uint32_t&, std::vector<uint8_t>*);
++// SoulCalibur IV's flat pictures: another picture for this draw. Arguments: the
++// texture's physical address, format, width, height, and where on the screen
++// the draw goes (-1 left, 1 right). The physical address to use, or 0 for its own.
++extern uint32_t (*scc_draw_texture)(uint32_t, uint32_t, uint32_t, uint32_t,
++                                    float);
 +// Set to look at every texture again (an outfit colour changed).
 +extern std::atomic<bool> scc_texture_recheck;
 +// Set to load every HD replacement again (the button prompts changed).
@@ -4618,7 +4625,7 @@ index ffc8eeffa..51383da6b 100644
  struct SwapState {
    // Lock must be held when changing data in this structure.
    std::mutex mutex;
-@@ -71,6 +184,10 @@ class CommandProcessor {
+@@ -71,6 +189,10 @@ class CommandProcessor {
      kNone,
      kFxaa,
      kFxaaExtreme,
@@ -4629,7 +4636,7 @@ index ffc8eeffa..51383da6b 100644
    };
  
    CommandProcessor(GraphicsSystem* graphics_system,
-@@ -78,6 +195,10 @@ class CommandProcessor {
+@@ -78,6 +200,10 @@ class CommandProcessor {
    virtual ~CommandProcessor();
  
    uint32_t counter() const { return counter_; }
@@ -4640,7 +4647,7 @@ index ffc8eeffa..51383da6b 100644
    void increment_counter() { counter_++; }
  
    Shader* active_vertex_shader() const { return active_vertex_shader_; }
-@@ -152,6 +273,17 @@ class CommandProcessor {
+@@ -152,6 +278,17 @@ class CommandProcessor {
    virtual void ShutdownContext() = 0;
  
    virtual void WriteRegister(uint32_t index, uint32_t value);
@@ -4658,7 +4665,7 @@ index ffc8eeffa..51383da6b 100644
  
    const reg::DC_LUT_30_COLOR* gamma_ramp_256_entry_table() const {
      return gamma_ramp_256_entry_table_;
-@@ -200,6 +332,11 @@ class CommandProcessor {
+@@ -200,6 +337,11 @@ class CommandProcessor {
                                            uint32_t count);
    bool ExecutePacketType3_EVENT_WRITE_EXT(RingBuffer* reader, uint32_t packet,
                                            uint32_t count);
@@ -4670,7 +4677,7 @@ index ffc8eeffa..51383da6b 100644
    bool ExecutePacketType3_EVENT_WRITE_ZPD(RingBuffer* reader, uint32_t packet,
                                            uint32_t count);
    bool ExecutePacketType3Draw(RingBuffer* reader, uint32_t packet,
-@@ -270,6 +407,9 @@ class CommandProcessor {
+@@ -270,6 +412,9 @@ class CommandProcessor {
    std::vector<uint32_t> me_bin_;
  
    uint32_t counter_ = 0;
@@ -4681,7 +4688,7 @@ index ffc8eeffa..51383da6b 100644
    uint32_t primary_buffer_ptr_ = 0;
    uint32_t primary_buffer_size_ = 0;
 diff --git a/src/xenia/gpu/d3d12/d3d12_command_processor.cc b/src/xenia/gpu/d3d12/d3d12_command_processor.cc
-index 0ec70a7d1..999cb539b 100644
+index 0ec70a7d1..752c99166 100644
 --- a/src/xenia/gpu/d3d12/d3d12_command_processor.cc
 +++ b/src/xenia/gpu/d3d12/d3d12_command_processor.cc
 @@ -8,6 +8,9 @@
@@ -5207,7 +5214,7 @@ index 0ec70a7d1..999cb539b 100644
        return true;
      }
    }
-@@ -2070,8 +2465,96 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type,
+@@ -2070,8 +2465,117 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type,
    }
    if (!primitive_processing_result.host_draw_vertex_count) {
      // Nothing to draw.
@@ -5215,8 +5222,8 @@ index 0ec70a7d1..999cb539b 100644
 +    if (scc_draw_trace_frames > 0)
 +      FrTraceSkip(*vertex_shader, "no host vertices", index_count);
 +#endif
-+    return true;
-+  }
+     return true;
+   }
 +#if XE_WET_RUNTIME
 +  {
 +    uint64_t scc_key = pixel_shader ? pixel_shader->ucode_data_hash()
@@ -5239,8 +5246,8 @@ index 0ec70a7d1..999cb539b 100644
 +  // Screen-edge frame (vignette / cinematic borders) switched off.
 +  if (FrIsBorderDraw(pixel_shader, scc_swap_count()) &&
 +      scc_hide_borders.load(std::memory_order_relaxed)) {
-     return true;
-   }
++    return true;
++  }
 +  // Film grain: scale the grain constant for this draw only (restored after,
 +  // through WriteRegister so the constant buffers see both changes).
 +  struct FrConstantRestore {
@@ -5266,6 +5273,27 @@ index 0ec70a7d1..999cb539b 100644
 +      scc_grain_restore.reg = reg;
 +      scc_grain_restore.value = value;
 +      WriteRegister(reg, scaled);
++    }
++  }
++  // SoulCalibur IV: one picture drawn for both players, who may hold different
++  // things (the pads on the side select screen).
++  FrConstantRestore scc_texture_restore;
++  if (scc_draw_texture && pixel_shader &&
++      pixel_shader->ucode_data_hash() == UINT64_C(0xEC9B52789DD888F2)) {
++    xenos::xe_gpu_texture_fetch_t fetch = regs.GetTextureFetch(0);
++    float x;
++    std::memcpy(&x, &regs.values[XE_GPU_REG_SHADER_CONSTANT_000_X + 3 * 4],
++                sizeof(x));
++    uint32_t phys = scc_draw_texture(
++        fetch.base_address << 12, uint32_t(fetch.format),
++        fetch.size_2d.width + 1, fetch.size_2d.height + 1, x);
++    if (phys) {
++      uint32_t reg = XE_GPU_REG_SHADER_CONSTANT_FETCH_00_0 + 1;
++      scc_texture_restore.processor = this;
++      scc_texture_restore.reg = reg;
++      scc_texture_restore.value = regs.values[reg];
++      fetch.base_address = phys >> 12;
++      WriteRegister(reg, fetch.dword_1);
 +    }
 +  }
 +  // 4x MSAA fill redirected to 1x (see FrRedirect4xFill): the registers are
@@ -5304,7 +5332,7 @@ index 0ec70a7d1..999cb539b 100644
  
    reg::RB_DEPTHCONTROL normalized_depth_control =
        draw_util::GetNormalizedDepthControl(regs);
-@@ -2104,6 +2587,41 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type,
+@@ -2104,6 +2608,41 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type,
                                      normalized_color_mask, *vertex_shader)) {
      return false;
    }
@@ -5346,7 +5374,7 @@ index 0ec70a7d1..999cb539b 100644
  
    // Create the pipeline (for this, need the actually used render target formats
    // from the render target cache), translating the shaders - doing this now to
-@@ -2169,6 +2687,13 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type,
+@@ -2169,6 +2708,13 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type,
            render_target_cache_->depth_float24_convert_in_pixel_shader(),
        host_render_targets_used, pixel_shader && pixel_shader->writes_depth(),
        viewport_info);
@@ -5360,7 +5388,7 @@ index 0ec70a7d1..999cb539b 100644
    draw_util::Scissor scissor;
    draw_util::GetScissor(regs, scissor);
    scissor.offset[0] *= draw_resolution_scale_x;
-@@ -2467,6 +2992,11 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type,
+@@ -2467,6 +3013,11 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type,
      }
    }
  
@@ -5372,7 +5400,7 @@ index 0ec70a7d1..999cb539b 100644
    return true;
  }
  
-@@ -2492,6 +3022,18 @@ void D3D12CommandProcessor::InitializeTrace() {
+@@ -2492,6 +3043,18 @@ void D3D12CommandProcessor::InitializeTrace() {
    }
  }
  
@@ -5391,7 +5419,7 @@ index 0ec70a7d1..999cb539b 100644
  bool D3D12CommandProcessor::IssueCopy() {
  #if XE_GPU_FINE_GRAINED_DRAW_SCOPES
    SCOPE_profile_cpu_f("gpu");
-@@ -2500,10 +3042,181 @@ bool D3D12CommandProcessor::IssueCopy() {
+@@ -2500,10 +3063,181 @@ bool D3D12CommandProcessor::IssueCopy() {
      return false;
    }
    uint32_t written_address, written_length;
@@ -5573,7 +5601,7 @@ index 0ec70a7d1..999cb539b 100644
    if (cvars::d3d12_readback_resolve &&
        !texture_cache_->IsDrawResolutionScaled() && written_length) {
      // Read the resolved data on the CPU.
-@@ -2663,6 +3376,21 @@ bool D3D12CommandProcessor::BeginSubmission(bool is_guest_command) {
+@@ -2663,6 +3397,21 @@ bool D3D12CommandProcessor::BeginSubmission(bool is_guest_command) {
        }
        frame_completed_ = frame;
      }
@@ -5595,7 +5623,7 @@ index 0ec70a7d1..999cb539b 100644
    }
  
    if (!submission_open_) {
-@@ -2672,6 +3400,12 @@ bool D3D12CommandProcessor::BeginSubmission(bool is_guest_command) {
+@@ -2672,6 +3421,12 @@ bool D3D12CommandProcessor::BeginSubmission(bool is_guest_command) {
      // end of the submission (when async pipeline creation requests are
      // fulfilled).
      deferred_command_list_.Reset();
@@ -5608,7 +5636,7 @@ index 0ec70a7d1..999cb539b 100644
  
      // Reset cached state of the command list.
      ff_viewport_update_needed_ = true;
-@@ -2790,6 +3524,24 @@ bool D3D12CommandProcessor::EndSubmission(bool is_swap) {
+@@ -2790,6 +3545,24 @@ bool D3D12CommandProcessor::EndSubmission(bool is_swap) {
      // destroyed between frames.
      SubmitBarriers();
  
@@ -5633,7 +5661,7 @@ index 0ec70a7d1..999cb539b 100644
      // TODO(Triang3l): Error checking.
  
      ID3D12CommandQueue* direct_queue = provider.GetDirectQueue();
-@@ -2840,6 +3592,25 @@ bool D3D12CommandProcessor::EndSubmission(bool is_swap) {
+@@ -2840,6 +3613,25 @@ bool D3D12CommandProcessor::EndSubmission(bool is_swap) {
        pix_capturing_ = false;
      }
      frame_open_ = false;
@@ -5659,7 +5687,7 @@ index 0ec70a7d1..999cb539b 100644
      // Submission already closed now, so minus 1.
      closed_frame_submissions_[(frame_current_++) % kQueueFrames] =
          GetCurrentSubmission() - 1;
-@@ -2882,6 +3653,145 @@ bool D3D12CommandProcessor::EndSubmission(bool is_swap) {
+@@ -2882,6 +3674,145 @@ bool D3D12CommandProcessor::EndSubmission(bool is_swap) {
    return true;
  }
  
@@ -5805,7 +5833,7 @@ index 0ec70a7d1..999cb539b 100644
  bool D3D12CommandProcessor::CanEndSubmissionImmediately() const {
    return !submission_open_ || !pipeline_cache_->IsCreatingPipelines();
  }
-@@ -3185,6 +4095,23 @@ void D3D12CommandProcessor::UpdateSystemConstantValues(
+@@ -3185,6 +4116,23 @@ void D3D12CommandProcessor::UpdateSystemConstantValues(
      system_constants_.ndc_scale[i] = viewport_info.ndc_scale[i];
      system_constants_.ndc_offset[i] = viewport_info.ndc_offset[i];
    }
@@ -5829,7 +5857,7 @@ index 0ec70a7d1..999cb539b 100644
  
    // Point size.
    if (vgt_draw_initiator.prim_type == xenos::PrimitiveType::kPointList) {
-@@ -3227,6 +4154,29 @@ void D3D12CommandProcessor::UpdateSystemConstantValues(
+@@ -3227,6 +4175,29 @@ void D3D12CommandProcessor::UpdateSystemConstantValues(
          point_screen_diameter_to_ndc_radius_x;
      system_constants_.point_screen_diameter_to_ndc_radius[1] =
          point_screen_diameter_to_ndc_radius_y;
@@ -5859,7 +5887,7 @@ index 0ec70a7d1..999cb539b 100644
    }
  
    // Texture signedness / gamma.
-@@ -3346,6 +4296,13 @@ void D3D12CommandProcessor::UpdateSystemConstantValues(
+@@ -3346,6 +4317,13 @@ void D3D12CommandProcessor::UpdateSystemConstantValues(
      }
    }
  
@@ -5873,7 +5901,7 @@ index 0ec70a7d1..999cb539b 100644
    if (edram_rov_used) {
      uint32_t depth_base_dwords_scaled =
          rb_depth_info.depth_base * edram_tile_dwords_scaled;
-@@ -4311,6 +5268,285 @@ bool D3D12CommandProcessor::UpdateBindings(const D3D12Shader* vertex_shader,
+@@ -4311,6 +5289,285 @@ bool D3D12CommandProcessor::UpdateBindings(const D3D12Shader* vertex_shader,
    return true;
  }
  
@@ -6159,7 +6187,7 @@ index 0ec70a7d1..999cb539b 100644
  ID3D12Resource* D3D12CommandProcessor::RequestReadbackBuffer(uint32_t size) {
    if (size == 0) {
      return nullptr;
-@@ -4359,6 +5595,615 @@ void D3D12CommandProcessor::WriteGammaRampSRV(
+@@ -4359,6 +5616,615 @@ void D3D12CommandProcessor::WriteGammaRampSRV(
    device->CreateShaderResourceView(gamma_ramp_buffer_.Get(), &desc, handle);
  }
  
@@ -7189,7 +7217,7 @@ index fbb7e51b2..c63982c98 100644
    // memory buffer as a UAV, to make sure that when UseForWriting is called the
    // next time, a UAV barrier will be done, and subsequent overlapping UAV
 diff --git a/src/xenia/gpu/d3d12/d3d12_texture_cache.cc b/src/xenia/gpu/d3d12/d3d12_texture_cache.cc
-index b96c200b9..2ab36a800 100644
+index b96c200b9..2ccb2b548 100644
 --- a/src/xenia/gpu/d3d12/d3d12_texture_cache.cc
 +++ b/src/xenia/gpu/d3d12/d3d12_texture_cache.cc
 @@ -10,6 +10,7 @@
@@ -7336,7 +7364,7 @@ index b96c200b9..2ab36a800 100644
    texture->MarkAsUsed();
    // The swap texture is likely to be used only for the presentation compute
    // shader, and not during emulation, where it'd be NON_PIXEL_SHADER_RESOURCE |
-@@ -1548,6 +1654,52 @@ uint32_t D3D12TextureCache::GetMaxHostTextureDepthOrArraySize(
+@@ -1548,6 +1654,54 @@ uint32_t D3D12TextureCache::GetMaxHostTextureDepthOrArraySize(
    }
  }
  
@@ -7365,8 +7393,10 @@ index b96c200b9..2ab36a800 100644
 +       // tiled: an untiled one is a picture from the disc).
 +       (key.format == xenos::TextureFormat::k_8_8_8_8 &&
 +        (!key.tiled || (key.GetWidth() <= 128 && key.GetHeight() <= 64) ||
-+         // SoulCalibur Collection's two sheets of buttons.
-+         (key.GetWidth() == 256 && key.GetHeight() == 256))) ||
++         // SoulCalibur Collection's two sheets of buttons, and the pad on IV's
++         // side select screen.
++         (key.GetWidth() == 256 && key.GetHeight() == 256) ||
++         (key.GetWidth() == 280 && key.GetHeight() == 170))) ||
 +       // Its font pages.
 +       (key.format == xenos::TextureFormat::k_8 && key.tiled &&
 +        key.GetWidth() == 1024 && key.GetHeight() > 1024))) {
@@ -7389,7 +7419,7 @@ index b96c200b9..2ab36a800 100644
  std::unique_ptr<TextureCache::Texture> D3D12TextureCache::CreateTexture(
      TextureKey key) {
    D3D12_RESOURCE_DESC desc;
-@@ -1570,6 +1722,13 @@ std::unique_ptr<TextureCache::Texture> D3D12TextureCache::CreateTexture(
+@@ -1570,6 +1724,13 @@ std::unique_ptr<TextureCache::Texture> D3D12TextureCache::CreateTexture(
      desc.Width *= draw_resolution_scale_x();
      desc.Height *= draw_resolution_scale_y();
    }
@@ -7403,7 +7433,7 @@ index b96c200b9..2ab36a800 100644
    desc.DepthOrArraySize = key.GetDepthOrArraySize();
    desc.MipLevels = key.mip_max_level + 1;
    desc.SampleDesc.Count = 1;
-@@ -1590,14 +1749,122 @@ std::unique_ptr<TextureCache::Texture> D3D12TextureCache::CreateTexture(
+@@ -1590,14 +1751,122 @@ std::unique_ptr<TextureCache::Texture> D3D12TextureCache::CreateTexture(
            IID_PPV_ARGS(&resource)))) {
      return nullptr;
    }
@@ -7528,7 +7558,7 @@ index b96c200b9..2ab36a800 100644
    TextureKey texture_key = d3d12_texture.key();
  
    DeferredCommandList& command_list =
-@@ -1644,6 +1911,59 @@ bool D3D12TextureCache::LoadTextureDataFromResidentMemoryImpl(Texture& texture,
+@@ -1644,6 +1913,59 @@ bool D3D12TextureCache::LoadTextureDataFromResidentMemoryImpl(Texture& texture,
    uint32_t texture_resolution_scale_y =
        texture_resolution_scaled ? draw_resolution_scale_y() : 1;
  
@@ -7588,7 +7618,7 @@ index b96c200b9..2ab36a800 100644
    // The loop counter can mean two things depending on whether the packed mip
    // tail is stored as mip 0, because in this case, it would be ambiguous since
    // both the base and the mips would be on "level 0", but stored in separate
-@@ -1721,6 +2041,11 @@ bool D3D12TextureCache::LoadTextureDataFromResidentMemoryImpl(Texture& texture,
+@@ -1721,6 +2043,11 @@ bool D3D12TextureCache::LoadTextureDataFromResidentMemoryImpl(Texture& texture,
      level_host_slice_layout.Footprint.Width = xe::round_up(
          level_host_slice_layout.Footprint.Width * texture_resolution_scale_x,
          UINT(host_block_width));
@@ -7600,7 +7630,7 @@ index b96c200b9..2ab36a800 100644
      level_host_slice_layout.Footprint.Height = xe::round_up(
          level_host_slice_layout.Footprint.Height * texture_resolution_scale_y,
          UINT(host_block_height));
-@@ -1849,6 +2174,15 @@ bool D3D12TextureCache::LoadTextureDataFromResidentMemoryImpl(Texture& texture,
+@@ -1849,6 +2176,15 @@ bool D3D12TextureCache::LoadTextureDataFromResidentMemoryImpl(Texture& texture,
                                      block_height * texture_resolution_scale_y;
      load_constants.size_blocks[2] = level_depth;
      load_constants.height_texels = level_height;
@@ -7616,7 +7646,7 @@ index b96c200b9..2ab36a800 100644
  
      uint32_t group_count_x =
          (load_constants.size_blocks[0] +
-@@ -1946,8 +2280,14 @@ bool D3D12TextureCache::LoadTextureDataFromResidentMemoryImpl(Texture& texture,
+@@ -1946,8 +2282,14 @@ bool D3D12TextureCache::LoadTextureDataFromResidentMemoryImpl(Texture& texture,
      } else {
        source_box_ptr = nullptr;
      }
@@ -7632,7 +7662,7 @@ index b96c200b9..2ab36a800 100644
                                          &location_source, source_box_ptr);
        location_dest.SubresourceIndex += texture_level_count;
        location_source.PlacedFootprint.Offset += host_slice_size;
-@@ -1956,6 +2296,12 @@ bool D3D12TextureCache::LoadTextureDataFromResidentMemoryImpl(Texture& texture,
+@@ -1956,6 +2298,12 @@ bool D3D12TextureCache::LoadTextureDataFromResidentMemoryImpl(Texture& texture,
  
    command_processor_.ReleaseScratchGPUBuffer(copy_buffer, copy_buffer_state);
  
@@ -7645,7 +7675,7 @@ index b96c200b9..2ab36a800 100644
    return true;
  }
  
-@@ -2031,6 +2377,10 @@ uint32_t D3D12TextureCache::FindOrCreateTextureDescriptor(
+@@ -2031,6 +2379,10 @@ uint32_t D3D12TextureCache::FindOrCreateTextureDescriptor(
    } else {
      desc.Format = GetDXGIUnormFormat(texture_key);
    }

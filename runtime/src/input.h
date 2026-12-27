@@ -25,6 +25,9 @@ namespace scc
     std::vector<std::string> ConnectedControllers();
     // The first connected controller is a PlayStation one (DualShock / DualSense).
     bool PlayStationControllerConnected();
+    // SoulCalibur Collection: what a player holds. 0 an Xbox pad (or any other), 1 a PlayStation
+    // pad, 2 the keyboard (sc_side.cpp).
+    int PlayerDevice(uint32_t user);
     // Whether the keyboard / mouse was used last, not a controller (automatic button prompts).
     bool KeyboardInUse();
     // Diagnostics (camscan.cpp): forces player 1's right stick while on.

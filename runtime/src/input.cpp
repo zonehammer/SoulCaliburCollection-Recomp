@@ -1531,6 +1531,38 @@ namespace scc
 #endif
     }
 
+#if GAME_SC
+    int PlayerDevice(uint32_t user)
+    {
+        // SCC_SIDE_DEVICES=<player 1><player 2>, each 0-2, for a test without the devices.
+        static const char* s_test = std::getenv("SCC_SIDE_DEVICES");
+        if (s_test && user < std::strlen(s_test))
+            return std::clamp(s_test[user] - '0', 0, 2);
+        uint32_t one = 0, two = 4;
+        SplitPads(one, two);
+        const bool keys = s_keyboardIsTwo;
+        if (user == 1 && keys)
+            return 2;
+        const uint32_t pad = user == 1 && two < 4 ? two : one;
+        uint16_t buttons = 0;
+        // Player 1 has the keyboard as well, unless player 2 plays with it.
+        if ((pad == one && !keys && KeyboardInUse()) || !PadThere(pad, buttons))
+            return 2;
+        // The button pictures chosen by hand hold for the pads too: some tools show a
+        // PlayStation pad to the PC as an Xbox one.
+        if (const int chosen = options::ButtonPrompts(); chosen == 1 || chosen == 2)
+            return chosen - 1;
+#if SCC_HAVE_SDL
+        if (SdlReady())
+        {
+            std::lock_guard lock(s_sdlLock);
+            return s_sdl[pad].pad && s_sdl[pad].playstation;
+        }
+#endif
+        return 0;
+    }
+#endif
+
     // One player (from the NeverDead / Splatterhouse recomps): every controller
     // plugged in drives player 1 (the one last used), and players 2-4 read as
     // unplugged. On the ROG Ally under Proton, SDL lists Steam's virtual pad as
