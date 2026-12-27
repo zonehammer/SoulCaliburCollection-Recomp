@@ -631,7 +631,11 @@ namespace
             // the CP, the rest (scratch registers, ...) go into its register file.
             constexpr uint32_t kMirror = 0x2000;
             std::vector<uint32_t> seen(kMirror);
-            for (uint32_t i = 0; i < kMirror; i++)
+            // All zero but for the ones set above: the title may have written its first
+            // commands' position before this thread got here. Taking what it finds as
+            // already passed on lost those commands, and the game waited for them for
+            // ever, on a black screen (about one start in six with the PC busy).
+            for (uint32_t i : { 0x1951u, 0x1961u, 0x0F00u, 0x0F01u })
                 seen[i] = Reg(i);
             // A write to the register page holding CP_RB_WPTR wakes this thread at
             // once (write trap); otherwise it looks every millisecond. Polling alone
