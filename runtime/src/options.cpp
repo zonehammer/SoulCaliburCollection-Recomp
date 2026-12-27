@@ -298,6 +298,7 @@ namespace scc::options
 #endif
 #if GAME_SC
         std::fprintf(f, "# cheats (work at once): god_mode = player 1 loses no health, one_hit_kills = any hit on the other fighter wins the round, stop_clock = a round never runs out of time\n");
+        std::fprintf(f, "# bloom: how strong the games' own glow is, 0 to 100 (100 = as designed)\nbloom = %d\n", s_bloom.load());
         std::fprintf(f, "one_hit_kills = %d\nstop_clock = %d\n", s_oneHitKills.load(), s_stopClock.load());
 #endif
         std::fprintf(f, "god_mode = %d\n", s_godMode.load());

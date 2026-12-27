@@ -629,6 +629,9 @@ namespace
         xe::gpu::d3d12::scc_gamma = scc::options::Gamma();
         xe::gpu::d3d12::scc_saturation = scc::options::Saturation();
         xe::gpu::d3d12::scc_screen_filter = scc::options::ScreenFilter();
+#if GAME_SC
+        xe::gpu::d3d12::scc_glow_percent = scc::options::Bloom();
+#endif
         xe::gpu::d3d12::scc_screen_filter_strength = scc::options::ScreenFilterStrength();
 #endif
         if (!s_graphics)
@@ -3520,11 +3523,11 @@ namespace scc::renderer
             if (const char* v = std::getenv("SCC_READBACK_RESOLVE"))
                 readback = std::atoi(v);
             xe::gpu::d3d12::scc_readback_resolve = readback;
-            // SoulCalibur V measures the picture's brightness every frame down to a
+            // Both games measure the picture's brightness every frame down to a
             // few pixels (one page of 32-bit float or colour each) and reads those on
             // the CPU for its exposure. Without them everything is far too bright.
             // SCC_READBACK_SMALL=0/1/<largest size in bytes> overrides.
-            int exposure = GAME_SC5 ? 0x1000 : 0;
+            int exposure = GAME_SC ? 0x1000 : 0;
             if (const char* v = std::getenv("SCC_READBACK_SMALL"))
                 exposure = std::atoi(v);
             xe::gpu::d3d12::scc_readback_small = exposure;
@@ -3584,6 +3587,9 @@ namespace scc::renderer
         xe::gpu::d3d12::scc_gamma = options::Gamma();
         xe::gpu::d3d12::scc_saturation = options::Saturation();
         xe::gpu::d3d12::scc_screen_filter = options::ScreenFilter();
+#if GAME_SC
+        xe::gpu::d3d12::scc_glow_percent = options::Bloom();
+#endif
         xe::gpu::d3d12::scc_screen_filter_strength = options::ScreenFilterStrength();
         xe::gpu::d3d12::scc_preload_pipelines = options::ShaderPreload();
 #endif
