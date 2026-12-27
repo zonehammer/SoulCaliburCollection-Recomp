@@ -8,7 +8,8 @@
 //
 // Either player can take either side. The small ring of light beside each player's
 // number, which moves along with it, says who is where; it is drawn after the pads, so
-// a change shows one picture later. Its Xbox sign becomes a plain button for the others.
+// a change shows one picture later. It is always ours: the lit quarter stays, the X in
+// the middle is a small pad or keyboard. The X on the game's own pad is covered too.
 //
 // SCC_NO_SIDE_PICTURES=1 turns it off; SCC_SIDE_DEVICES=12 shows player 1 with a
 // PlayStation pad and player 2 with the keyboard (0 is an Xbox pad).
@@ -42,14 +43,15 @@ namespace scc::side
     {
         constexpr uint32_t kPadW = 280, kPadH = 170, kRing = 64;
         constexpr uint64_t kRings[2] = { 0x13534E56A5AFDDBBull, 0x82D7E1CEDFA763B0ull };   // FNV-1a of the texture as it is in memory
-        // Pictures 1 and 2: the PlayStation pad and the keyboard. 3 and 4: the rings of
-        // light of players 1 and 2 without the sign. 5 and 6: 1 and 2 dark, for a side
-        // nobody has taken yet (NO ENTRY).
-        constexpr int kPictures = 6;
+        // Our pictures. A player's light is Light + 0 / 1, with the keyboard's sign + 2.
+        // The pads come bright, and + 1 dark for a side nobody has taken yet (NO ENTRY).
+        enum Kind { None, Light, PlayStation = Light + 4, Keyboard = PlayStation + 2, Xbox = Keyboard + 2, Last = Xbox + 1 };
+        constexpr int kPictures = Last;
         constexpr float kDark = 0.40f;   // measured on the game's own two pads
         constexpr uint32_t kSlot = 0x40000;   // more than either texture takes
         std::atomic<uint32_t> s_block{ 0 };
         std::atomic<const uint8_t*> s_window{ nullptr };   // physical memory as the renderer sees it
+        std::atomic<uint32_t> s_xbox[2]{};     // where the game has its own pad, bright and dark
         int s_side[2] = { 0, 1 };              // who is on the left and on the right (GPU thread only)
 
         uint32_t Address(int kind)
@@ -73,6 +75,14 @@ namespace scc::side
                 s_block = block;
             }
             return block + uint32_t(kind - 1) * kSlot;
+        }
+
+        // A texel of a tiled 32-bit texture, in bytes.
+        uint32_t Tiled(uint32_t x, uint32_t y, uint32_t pitch)
+        {
+            const uint32_t outer = ((y >> 5) * (pitch >> 5) + (x >> 5)) << 6, inner = (((y >> 1) & 7) << 3) | (x & 7);
+            const uint32_t at = (outer | inner) << 2, bank = (y >> 4) & 1, pipe = ((x >> 3) & 3) ^ (((y >> 3) & 1) << 1);
+            return ((y & 1) << 4) | (pipe << 6) | (bank << 11) | (at & 15) | (((at >> 4) & 1) << 5) | (((at >> 5) & 7) << 8) | (at >> 8 << 12);
         }
 
         // The game has the pad twice: bright (129 of 255 on average) and dark (52).
@@ -114,7 +124,10 @@ namespace scc::side
                 Log("Side select: %s on the %s side (player %d)", kNames[device], side ? "right" : "left", s_side[side] + 1);
                 s_logged[side] = device;
             }
-            return device ? Address(Dark(phys) ? 4 + device : device) : 0;
+            const int dark = Dark(phys);
+            if (!device)
+                s_xbox[dark] = phys;
+            return Address((device == 1 ? PlayStation : device == 2 ? Keyboard : Xbox) + dark);
         }
         if (format == 20 && w == kRing && h == kRing)
             if (const int player = Ring(phys, x); player >= 0)
@@ -124,7 +137,7 @@ namespace scc::side
                     s_side[0] = player, s_side[1] = !player;
                 else if (x > 0.4f)
                     s_side[1] = player, s_side[0] = !player;
-                return PlayerDevice(uint32_t(player)) ? Address(3 + player) : 0;
+                return Address(Light + player + (PlayerDevice(uint32_t(player)) == 2 ? 2 : 0));
             }
         return 0;
     }
@@ -172,33 +185,65 @@ namespace scc::side
             return out;
         }
 
-        // A ring of four parts round a plain metal button, the player's part lit.
-        std::vector<uint8_t> DrawRing(int player, int size)
+        // The game's own pad, larger, with a plain button instead of the X.
+        std::vector<uint8_t> OwnPad(uint32_t phys, int scale)
         {
-            std::vector<uint8_t> out(size_t(size) * size * 4);
-            const float k = 64.0f / size;
-            auto cover = [&](float d) { return std::clamp(0.5f - d / k, 0.0f, 1.0f); };
-            for (int y = 0; y < size; y++)
-                for (int x = 0; x < size; x++)
+            const uint8_t* p = g_mem.base + PhysicalToView(phys, 0xA0000000);
+            const int w = int(kPadW), h = int(kPadH), ow = w * scale, oh = h * scale;
+            std::vector<float> in(size_t(w) * h * 4);
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
                 {
-                    const float px = (x + 0.5f) * k - 35.0f, py = (y + 0.5f) * k - 32.0f, r = std::hypot(px, py);
-                    float c[3] = { 10, 11, 12 }, a = cover(r - 23.0f);
-                    auto over = [&](float m, float cr, float cg, float cb) {
-                        c[0] += (cr - c[0]) * m, c[1] += (cg - c[1]) * m, c[2] += (cb - c[2]) * m;
-                    };
-                    const float gap = std::min(std::abs(px), std::abs(py));
-                    const float part = cover(std::abs(r - 18.0f) - 3.2f) * std::clamp((gap - 2.0f) / k + 0.5f, 0.0f, 1.0f);
-                    const bool lit = py < 0 && (player == 0 ? px < 0 : px > 0);
-                    const float shine = 1.0f - 0.35f * std::abs(r - 18.0f) / 3.2f;
-                    if (lit)
-                        over(part, 120 * shine, 235 * shine, 40 * shine);
-                    else
-                        over(part, 78 * shine, 80 * shine, 82 * shine);
-                    const float light = std::clamp(0.72f - (px * 0.25f + py * 0.75f) / 24.0f, 0.25f, 1.0f);
-                    over(cover(r - 12.8f), 205 * light, 208 * light, 210 * light);
-                    uint8_t* d = &out[(size_t(y) * size + x) * 4];
-                    for (int i = 0; i < 3; i++)
-                        d[i] = uint8_t(std::clamp(c[i], 0.0f, 255.0f));
+                    const uint8_t* s = p + Tiled(uint32_t(x), uint32_t(y), 288);   // A R G B
+                    float* d = &in[(size_t(y) * w + x) * 4];
+                    const float a = s[0] / 255.0f;
+                    d[0] = s[1] * a, d[1] = s[2] * a, d[2] = s[3] * a, d[3] = a;
+                }
+            // The maker's name, pressed into the upper edge: smooth from the row above to the one below.
+            for (int y = 43; y <= 48; y++)
+                for (int x = 125 * 4; x < 160 * 4; x++)
+                {
+                    const float t = (y - 42) / 7.0f;
+                    in[size_t(y) * w * 4 + x] = in[size_t(42) * w * 4 + x] * (1 - t) + in[size_t(49) * w * 4 + x] * t;
+                }
+            auto weight = [](float t, float* k) {   // Catmull-Rom
+                k[0] = t * (-0.5f + t * (1.0f - 0.5f * t)), k[1] = 1 + t * t * (-2.5f + 1.5f * t);
+                k[2] = t * (0.5f + t * (2.0f - 1.5f * t)), k[3] = t * t * (-0.5f + 0.5f * t);
+            };
+            std::vector<uint8_t> out(size_t(ow) * oh * 4);
+            // The middle and the half axes of the X, in the game's pixels.
+            constexpr float kX = 142.0f, kY = 87.5f, kRx = 14.8f, kRy = 12.9f;
+            const float metal = Dark(phys) ? kDark : 1.0f;
+            for (int y = 0; y < oh; y++)
+                for (int x = 0; x < ow; x++)
+                {
+                    const float u = (x + 0.5f) / scale - 0.5f, v = (y + 0.5f) / scale - 0.5f;
+                    const int iu = int(std::floor(u)), iv = int(std::floor(v));
+                    float ku[4], kv[4], c[4] = {};
+                    weight(u - iu, ku), weight(v - iv, kv);
+                    for (int j = 0; j < 4; j++)
+                        for (int i = 0; i < 4; i++)
+                        {
+                            const float* s = &in[(size_t(std::clamp(iv + j - 1, 0, h - 1)) * w + std::clamp(iu + i - 1, 0, w - 1)) * 4];
+                            for (int n = 0; n < 4; n++)
+                                c[n] += s[n] * ku[i] * kv[j];
+                        }
+                    const float a = std::clamp(c[3], 0.0f, 1.0f);
+                    for (int n = 0; n < 3; n++)
+                        c[n] = a > 0.001f ? std::clamp(c[n] / a, 0.0f, 255.0f) : 255.0f;
+                    const float dx = (u + 0.5f - kX) / kRx, dy = (v + 0.5f - kY) / kRy, r = std::sqrt(dx * dx + dy * dy);
+                    if (const float m = std::clamp((1 - r) * kRy * scale + 0.5f, 0.0f, 1.0f); m > 0)
+                    {
+                        const float nz = std::sqrt(std::max(0.0f, 1 - r * r * 0.85f));
+                        const float lit = std::clamp(-dx * 0.25f - dy * 0.55f + nz * 0.78f, 0.0f, 1.2f);
+                        const float shine = std::pow(std::clamp(-dx * 0.30f - dy * 0.45f + nz * 0.84f, 0.0f, 1.0f), 30.0f) * 40;
+                        const float edge = 1 - 0.45f * std::clamp((r - 0.82f) / 0.18f, 0.0f, 1.0f);
+                        const float g = std::min(255.0f, (70 + 150 * lit) * edge + shine) * metal;
+                        c[0] += (g * 0.98f - c[0]) * m, c[1] += (g - c[1]) * m, c[2] += (std::min(255.0f, g * 1.02f) - c[2]) * m;
+                    }
+                    uint8_t* d = &out[(size_t(y) * ow + x) * 4];
+                    for (int n = 0; n < 3; n++)
+                        d[n] = uint8_t(c[n] + 0.5f);
                     d[3] = uint8_t(a * 255 + 0.5f);
                 }
             return out;
@@ -208,35 +253,43 @@ namespace scc::side
     bool Picture(int kind, uint32_t, uint32_t w, uint32_t h, bool, uint32_t, uint32_t, const uint8_t*, uint32_t& scale,
                  std::vector<uint8_t>* rgba)
     {
-        const bool pad = kind <= 2 || kind >= 5;
-        if (pad ? w != kPadW || h != kPadH : w != kRing || h != kRing)
+        const bool light = kind < PlayStation;
+        if (light ? w != kRing || h != kRing : w != kPadW || h != kPadH)
             return false;
         if (!rgba)
         {
             scale = uint32_t(std::clamp(scc::options::RunningResolutionScale(), 1, 4));
             return true;
         }
-        if (!pad)
+        if (kind >= Xbox)
         {
-            *rgba = DrawRing(kind - 3, int(kRing * scale));
+            const uint32_t phys = s_xbox[kind - Xbox];
+            if (!phys)
+                return false;
+            *rgba = OwnPad(phys, int(scale));
+        }
+        else
+        {
+            static const char* kLights[] = { "side_light1", "side_light2", "side_light1_keyboard", "side_light2_keyboard" };
+            const menu_art::File* file = menu_art::Find(light ? kLights[kind - Light] : kind < Keyboard ? "side_playstation" : "side_keyboard");
+            int pw = 0, ph = 0;
+            std::vector<uint8_t> px;
+            if (!file || !renderer::DecodePng(std::vector<uint8_t>(file->data, file->data + file->size), pw, ph, px))
+            {
+                Log("Side select: picture %d can't be read", kind);
+                return false;
+            }
+            *rgba = Shrink(px, pw, ph, int(w * scale), int(h * scale));
+        }
+        if (light)
             return true;
-        }
-        const menu_art::File* file = menu_art::Find(kind == 1 || kind == 5 ? "side_playstation" : "side_keyboard");
-        int pw = 0, ph = 0;
-        std::vector<uint8_t> px;
-        if (!file || !renderer::DecodePng(std::vector<uint8_t>(file->data, file->data + file->size), pw, ph, px))
-        {
-            Log("Side select: picture %d can't be read", kind);
-            return false;
-        }
-        *rgba = Shrink(px, pw, ph, int(w * scale), int(h * scale));
-        const float light = kind >= 5 ? kDark : 1.0f;
+        const float dim = kind == PlayStation + 1 || kind == Keyboard + 1 ? kDark : 1.0f;
         for (size_t i = 0; i < rgba->size(); i += 4)
         {
             uint8_t* d = &(*rgba)[i];
             std::swap(d[0], d[2]);   // the game's picture is stored blue first
             for (int c = 0; c < 3; c++)
-                d[c] = uint8_t(d[c] * light + 0.5f);
+                d[c] = uint8_t(d[c] * dim + 0.5f);
         }
         return true;
     }
