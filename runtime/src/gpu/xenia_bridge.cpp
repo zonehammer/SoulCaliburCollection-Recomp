@@ -3520,10 +3520,11 @@ namespace scc::renderer
             if (const char* v = std::getenv("SCC_READBACK_RESOLVE"))
                 readback = std::atoi(v);
             xe::gpu::d3d12::scc_readback_resolve = readback;
-            // SoulCalibur Collection sets its exposure from a 320x192 one-byte copy of the picture that it
-            // reads on the CPU every frame. Without it everything is far too bright.
-            // SCC_READBACK_SMALL=0/1 overrides.
-            int exposure = 0;
+            // SoulCalibur V measures the picture's brightness every frame down to a
+            // few pixels (one page of 32-bit float or colour each) and reads those on
+            // the CPU for its exposure. Without them everything is far too bright.
+            // SCC_READBACK_SMALL=0/1/<largest size in bytes> overrides.
+            int exposure = GAME_SC5 ? 0x1000 : 0;
             if (const char* v = std::getenv("SCC_READBACK_SMALL"))
                 exposure = std::atoi(v);
             xe::gpu::d3d12::scc_readback_small = exposure;

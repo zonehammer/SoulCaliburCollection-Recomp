@@ -7,6 +7,7 @@ namespace scc { void LogPeek(); }   // kernel/threads.h (its CloseHandle hides W
 #include <chrono>
 #include <cstdio>
 #include <vector>
+#include <atomic>
 #include <cstdlib>
 #include <thread>
 
@@ -245,6 +246,30 @@ namespace scc::os
         s_diagFault = fault;
     }
 
+    // Reads of low guest memory nothing was ever allocated in (0x10000 to 16 MB) answer
+    // zero. SoulCalibur V saves the state of every round through an object whose fighter
+    // is still empty and reads address 0 + 0x5BE70 for it; on the console that goes well,
+    // and what it reads is thrown away when the state is loaded. The page becomes
+    // readable, never writable, and each one is logged. The first 64 KB still stop the
+    // game, as a read there is a real empty pointer. SCC_LOW_READS_CRASH=1 turns it off.
+    static bool ServeLowRead(uintptr_t host)
+    {
+        constexpr uint64_t kFirst = 0x10000, kEnd = 0x1000000;
+        if (!s_guestBase || host < uintptr_t(s_guestBase) + kFirst || host >= uintptr_t(s_guestBase) + kEnd)
+            return false;
+        static const bool off = std::getenv("SCC_LOW_READS_CRASH") != nullptr;
+        static std::atomic<uint8_t> served[kEnd / 0x1000]{};
+        uint32_t guest = uint32_t(host - uintptr_t(s_guestBase));
+        if (off)
+            return false;
+        if (!VirtualAlloc(s_guestBase + (guest & ~0xFFFu), 0x1000, MEM_COMMIT, PAGE_READONLY))
+            return false;
+        if (served[guest / 0x1000].exchange(1))
+            return true;    // another thread got here first
+        Log("Low memory: read of 0x%08X, where nothing is, answered with zeros", guest);
+        return true;
+    }
+
     static LONG WINAPI WatchVectoredHandler(PEXCEPTION_POINTERS info)
     {
         auto* rec = info->ExceptionRecord;
@@ -271,6 +296,9 @@ namespace scc::os
         if (rec->ExceptionCode == EXCEPTION_ACCESS_VIOLATION && rec->NumberParameters >= 2 &&
             rec->ExceptionInformation[0] == 1 && s_writeFaultHandler &&
             (t_faultPc = uintptr_t(rec->ExceptionAddress), s_writeFaultHandler(uintptr_t(rec->ExceptionInformation[1]))))
+            return EXCEPTION_CONTINUE_EXECUTION;
+        if (rec->ExceptionCode == EXCEPTION_ACCESS_VIOLATION && rec->NumberParameters >= 2 &&
+            rec->ExceptionInformation[0] == 0 && ServeLowRead(uintptr_t(rec->ExceptionInformation[1])))
             return EXCEPTION_CONTINUE_EXECUTION;
         return EXCEPTION_CONTINUE_SEARCH;
     }
@@ -566,6 +594,29 @@ namespace scc::os
     }
     void RaiseTimerResolution() {}
 
+    // Reads of low guest memory nothing was ever allocated in (0x10000 to 16 MB) answer
+    // zero. SoulCalibur V saves the state of every round through an object whose fighter
+    // is still empty and reads address 0 + 0x5BE70 for it; on the console that goes well,
+    // and what it reads is thrown away when the state is loaded. The page becomes
+    // readable, never writable, and each one is logged. The first 64 KB still stop the
+    // game, as a read there is a real empty pointer. SCC_LOW_READS_CRASH=1 turns it off.
+    static bool ServeLowRead(uintptr_t host)
+    {
+        constexpr uint64_t kFirst = 0x10000, kEnd = 0x1000000;
+        if (!s_guestBase || host < uintptr_t(s_guestBase) + kFirst || host >= uintptr_t(s_guestBase) + kEnd)
+            return false;
+        static const bool off = std::getenv("SCC_LOW_READS_CRASH") != nullptr;
+        static std::atomic<uint8_t> served[kEnd / 0x1000]{};
+        uint32_t guest = uint32_t(host - uintptr_t(s_guestBase));
+        if (off)
+            return false;
+        // Here a write looks the same as a read: the second fault on a page is one.
+        if (served[guest / 0x1000].exchange(1) || mprotect(s_guestBase + (guest & ~0xFFFu), 0x1000, PROT_READ) != 0)
+            return false;
+        Log("Low memory: read of 0x%08X, where nothing is, answered with zeros", guest);
+        return true;
+    }
+
     static void SignalHandler(int sig, siginfo_t* info, void*)
     {
         switch (sig)
@@ -573,6 +624,8 @@ namespace scc::os
         case SIGSEGV:
             // Write-watched pages are read-only, so any fault on them is a write.
             if (s_writeFaultHandler && s_writeFaultHandler(uintptr_t(info->si_addr)))
+                return;
+            if (ServeLowRead(uintptr_t(info->si_addr)))
                 return;
             ReportFault("Access violation", uintptr_t(info->si_addr));
             break;
