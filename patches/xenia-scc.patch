@@ -4688,7 +4688,7 @@ index ffc8eeffa..8c2d8c4a0 100644
    uint32_t primary_buffer_ptr_ = 0;
    uint32_t primary_buffer_size_ = 0;
 diff --git a/src/xenia/gpu/d3d12/d3d12_command_processor.cc b/src/xenia/gpu/d3d12/d3d12_command_processor.cc
-index 0ec70a7d1..752c99166 100644
+index 0ec70a7d1..ade1c7901 100644
 --- a/src/xenia/gpu/d3d12/d3d12_command_processor.cc
 +++ b/src/xenia/gpu/d3d12/d3d12_command_processor.cc
 @@ -8,6 +8,9 @@
@@ -5374,13 +5374,25 @@ index 0ec70a7d1..752c99166 100644
  
    // Create the pipeline (for this, need the actually used render target formats
    // from the render target cache), translating the shaders - doing this now to
-@@ -2169,6 +2708,13 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type,
+@@ -2169,6 +2708,25 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type,
            render_target_cache_->depth_float24_convert_in_pixel_shader(),
        host_render_targets_used, pixel_shader && pixel_shader->writes_depth(),
        viewport_info);
 +#if XE_WET_RUNTIME
++  // What covers the whole width (fades, bars) keeps it: SoulCalibur's flat
++  // pictures are one unit square, sized by the vertex constant c0.x (2 = all).
++  auto scc_full_width = [&]() {
++    if (vertex_shader->ucode_data_hash() >> 32 != 0x4666C5A9 &&
++        vertex_shader->ucode_data_hash() >> 32 != 0xEFB78320) {
++      return false;
++    }
++    float width;
++    std::memcpy(&width, &regs.values[XE_GPU_REG_SHADER_CONSTANT_000_X],
++                sizeof(width));
++    return std::abs(width) >= 1.9f;
++  };
 +  if (float squeeze = FrHudSqueeze(pixel_shader, scc_swap_count());
-+      squeeze != 1.0f) {
++      squeeze != 1.0f && !scc_full_width()) {
 +    viewport_info.ndc_scale[0] *= squeeze;
 +    viewport_info.ndc_offset[0] *= squeeze;
 +  }
@@ -5388,7 +5400,7 @@ index 0ec70a7d1..752c99166 100644
    draw_util::Scissor scissor;
    draw_util::GetScissor(regs, scissor);
    scissor.offset[0] *= draw_resolution_scale_x;
-@@ -2467,6 +3013,11 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type,
+@@ -2467,6 +3025,11 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type,
      }
    }
  
@@ -5400,7 +5412,7 @@ index 0ec70a7d1..752c99166 100644
    return true;
  }
  
-@@ -2492,6 +3043,18 @@ void D3D12CommandProcessor::InitializeTrace() {
+@@ -2492,6 +3055,18 @@ void D3D12CommandProcessor::InitializeTrace() {
    }
  }
  
@@ -5419,7 +5431,7 @@ index 0ec70a7d1..752c99166 100644
  bool D3D12CommandProcessor::IssueCopy() {
  #if XE_GPU_FINE_GRAINED_DRAW_SCOPES
    SCOPE_profile_cpu_f("gpu");
-@@ -2500,10 +3063,181 @@ bool D3D12CommandProcessor::IssueCopy() {
+@@ -2500,10 +3075,181 @@ bool D3D12CommandProcessor::IssueCopy() {
      return false;
    }
    uint32_t written_address, written_length;
@@ -5601,7 +5613,7 @@ index 0ec70a7d1..752c99166 100644
    if (cvars::d3d12_readback_resolve &&
        !texture_cache_->IsDrawResolutionScaled() && written_length) {
      // Read the resolved data on the CPU.
-@@ -2663,6 +3397,21 @@ bool D3D12CommandProcessor::BeginSubmission(bool is_guest_command) {
+@@ -2663,6 +3409,21 @@ bool D3D12CommandProcessor::BeginSubmission(bool is_guest_command) {
        }
        frame_completed_ = frame;
      }
@@ -5623,7 +5635,7 @@ index 0ec70a7d1..752c99166 100644
    }
  
    if (!submission_open_) {
-@@ -2672,6 +3421,12 @@ bool D3D12CommandProcessor::BeginSubmission(bool is_guest_command) {
+@@ -2672,6 +3433,12 @@ bool D3D12CommandProcessor::BeginSubmission(bool is_guest_command) {
      // end of the submission (when async pipeline creation requests are
      // fulfilled).
      deferred_command_list_.Reset();
@@ -5636,7 +5648,7 @@ index 0ec70a7d1..752c99166 100644
  
      // Reset cached state of the command list.
      ff_viewport_update_needed_ = true;
-@@ -2790,6 +3545,24 @@ bool D3D12CommandProcessor::EndSubmission(bool is_swap) {
+@@ -2790,6 +3557,24 @@ bool D3D12CommandProcessor::EndSubmission(bool is_swap) {
      // destroyed between frames.
      SubmitBarriers();
  
@@ -5661,7 +5673,7 @@ index 0ec70a7d1..752c99166 100644
      // TODO(Triang3l): Error checking.
  
      ID3D12CommandQueue* direct_queue = provider.GetDirectQueue();
-@@ -2840,6 +3613,25 @@ bool D3D12CommandProcessor::EndSubmission(bool is_swap) {
+@@ -2840,6 +3625,25 @@ bool D3D12CommandProcessor::EndSubmission(bool is_swap) {
        pix_capturing_ = false;
      }
      frame_open_ = false;
@@ -5687,7 +5699,7 @@ index 0ec70a7d1..752c99166 100644
      // Submission already closed now, so minus 1.
      closed_frame_submissions_[(frame_current_++) % kQueueFrames] =
          GetCurrentSubmission() - 1;
-@@ -2882,6 +3674,145 @@ bool D3D12CommandProcessor::EndSubmission(bool is_swap) {
+@@ -2882,6 +3686,145 @@ bool D3D12CommandProcessor::EndSubmission(bool is_swap) {
    return true;
  }
  
@@ -5833,7 +5845,7 @@ index 0ec70a7d1..752c99166 100644
  bool D3D12CommandProcessor::CanEndSubmissionImmediately() const {
    return !submission_open_ || !pipeline_cache_->IsCreatingPipelines();
  }
-@@ -3185,6 +4116,23 @@ void D3D12CommandProcessor::UpdateSystemConstantValues(
+@@ -3185,6 +4128,23 @@ void D3D12CommandProcessor::UpdateSystemConstantValues(
      system_constants_.ndc_scale[i] = viewport_info.ndc_scale[i];
      system_constants_.ndc_offset[i] = viewport_info.ndc_offset[i];
    }
@@ -5857,7 +5869,7 @@ index 0ec70a7d1..752c99166 100644
  
    // Point size.
    if (vgt_draw_initiator.prim_type == xenos::PrimitiveType::kPointList) {
-@@ -3227,6 +4175,29 @@ void D3D12CommandProcessor::UpdateSystemConstantValues(
+@@ -3227,6 +4187,29 @@ void D3D12CommandProcessor::UpdateSystemConstantValues(
          point_screen_diameter_to_ndc_radius_x;
      system_constants_.point_screen_diameter_to_ndc_radius[1] =
          point_screen_diameter_to_ndc_radius_y;
@@ -5887,7 +5899,7 @@ index 0ec70a7d1..752c99166 100644
    }
  
    // Texture signedness / gamma.
-@@ -3346,6 +4317,13 @@ void D3D12CommandProcessor::UpdateSystemConstantValues(
+@@ -3346,6 +4329,13 @@ void D3D12CommandProcessor::UpdateSystemConstantValues(
      }
    }
  
@@ -5901,7 +5913,7 @@ index 0ec70a7d1..752c99166 100644
    if (edram_rov_used) {
      uint32_t depth_base_dwords_scaled =
          rb_depth_info.depth_base * edram_tile_dwords_scaled;
-@@ -4311,6 +5289,285 @@ bool D3D12CommandProcessor::UpdateBindings(const D3D12Shader* vertex_shader,
+@@ -4311,6 +5301,285 @@ bool D3D12CommandProcessor::UpdateBindings(const D3D12Shader* vertex_shader,
    return true;
  }
  
@@ -6187,7 +6199,7 @@ index 0ec70a7d1..752c99166 100644
  ID3D12Resource* D3D12CommandProcessor::RequestReadbackBuffer(uint32_t size) {
    if (size == 0) {
      return nullptr;
-@@ -4359,6 +5616,615 @@ void D3D12CommandProcessor::WriteGammaRampSRV(
+@@ -4359,6 +5628,615 @@ void D3D12CommandProcessor::WriteGammaRampSRV(
    device->CreateShaderResourceView(gamma_ramp_buffer_.Get(), &desc, handle);
  }
  

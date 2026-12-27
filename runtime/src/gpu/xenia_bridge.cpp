@@ -3359,6 +3359,11 @@ namespace scc::renderer
                                                std::vector<uint8_t>* rgba) {
                 return scc::prompts::ReplaceTexture(format, w, h, tiled, endian, pitch, data, scale, rgba);
             };
+#if GAME_SC
+        // The pass that finishes the 3D picture: everything drawn after it is the HUD.
+        xe::gpu::scc_grain_ps_hash = GAME_SC4 ? 0x30FE28F03CDE4807ull : 0x533C56023E787E53ull;
+        xe::gpu::scc_border_ps_hash = 0;
+#endif
 #if GAME_SC4
         xe::gpu::scc_draw_texture = scc::side::DrawTexture;
 #endif
