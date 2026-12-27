@@ -436,7 +436,7 @@ namespace scc::options
         std::fprintf(f, "motion_blur = %d\ndepth_of_field = %d\ncamera_shake = %d\n", s_motionBlur.load(), s_depthOfField.load(),
                      s_cameraShake.load());
 #endif
-        std::fprintf(f, "# language: 0 = Windows' language if the game has it, else English; 1 = English, 3 = German, 6 = Italian (text and subtitles; restart)\n");
+        std::fprintf(f, "# language: 0 = Windows' language if the games have it, else English; 1 = English, 2 = Japanese, 3 = German, 4 = French, 5 = Spanish, 6 = Italian, 7 = Korean (restart)\n");
         std::fprintf(f, "language = %d\n", s_language.load());
         std::fprintf(f, "# shader_preload: 1 = build every cached shader before the first frame (slower start, no pop-in); 0 = build them in the background while the game starts\n");
         std::fprintf(f, "shader_preload = %d\n", s_shaderPreload.load());
@@ -634,7 +634,7 @@ namespace scc::options
                 else if (!std::strcmp(key, "async_shaders")) s_asyncShaders = value != 0;
                 else if (!std::strcmp(key, "shader_preload")) s_shaderPreload = value != 0;
                 else if (!std::strcmp(key, "motion_blur")) s_motionBlur = value != 0;
-                else if (!std::strcmp(key, "language")) s_language = (value == 1 || (value >= 3 && value <= 6)) ? value : 0;
+                else if (!std::strcmp(key, "language")) s_language = GAME_SC ? Clamp(value, 0, 7) : (value == 1 || (value >= 3 && value <= 6)) ? value : 0;
                 else if (!std::strcmp(key, "depth_of_field")) s_depthOfField = value != 0;
                 else if (!std::strcmp(key, "camera_shake")) s_cameraShake = value != 0;
                 else if (!std::strcmp(key, "shader_cache")) s_shaderCache = value != 0;
@@ -988,12 +988,18 @@ namespace scc::options
         switch (windows)
         {
         case 0x07: return 3;   // German
+#if GAME_SC
+        case 0x11: return 2;   // Japanese
+        case 0x0C: return 4;   // French
+        case 0x0A: return 5;   // Spanish
+        case 0x12: return 7;   // Korean
+#endif
         case 0x10: return 6;   // Italian
         default: return 1;     // English
         }
     }
     int LanguageSetting() { return s_language.load(std::memory_order_relaxed); }
-    void SetLanguage(int v) { s_language = (v == 1 || v == 3 || v == 6) ? v : 0; Save(); }
+    void SetLanguage(int v) { s_language = GAME_SC ? Clamp(v, 0, 7) : (v == 1 || v == 3 || v == 6) ? v : 0; Save(); }
     bool MotionBlur() { return s_motionBlur.load(std::memory_order_relaxed) != 0; }
     void SetMotionBlur(bool v) { s_motionBlur = v; Save(); }
     bool DepthOfField() { return s_depthOfField.load(std::memory_order_relaxed) != 0; }
