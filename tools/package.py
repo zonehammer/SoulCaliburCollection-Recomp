@@ -1,24 +1,19 @@
 #!/usr/bin/env python3
-"""Makes a ready-to-run SoulCalibur Collection Recomp folder (no Python, CMake or compiler needed to play).
+"""Makes a ready-to-run SoulCalibur Collection Recompiled folder (no Python, CMake or compiler needed to play).
 
-    python tools/package.py                       # dist/scc-recomp-<version>, without game files
-    python tools/package.py --with-game           # also copies game/extracted (about 4.3 GB)
+    python tools/package.py                       # dist/scc-recomp-<version>, without the discs' files
+    python tools/package.py --with-game           # also copies them (about 4.3 GB for IV, 7 GB for V)
     python tools/package.py --with-saves --zip    # also copies saves/achievements/shader cache, and zips it
 
-Layout of the folder:
+Every game that is built goes in. Layout of the folder:
     scc-recomp-<version>/
-      SoulCalibur Collection Launcher.exe         settings window with a Play button (start here)
-      SCCRecomp.exe            the game (starts straight away, skipping the launcher)
-      README.txt               how to run it, controls, settings
-      THIRD-PARTY-NOTICES.txt  licences of the libraries inside the exe
-      game/extracted/          your extracted SoulCalibur Collection disc (default.xex, lu0, media, ...)
-      game/hdd/                saves, achievements and the shader cache (created on first run)
+      SCCLauncher.exe                 settings and a Play button for each game (start here)
+      SC4Recomp.exe, SC5Recomp.exe    the games
+      README.txt, THIRD-PARTY-NOTICES.txt
+      game/sc4, game/sc5              extracted (the disc's files) and hdd (saves, achievements, shaders)
 
-scc.ini (settings) and scc.log are written next to SCCRecomp.exe.
-
-The exe contains code translated from your copy of SoulCalibur Collection, so the package is for your
+The programs contain code translated from your copies of the games, so the package is for your
 own machines: don't share it publicly, and never commit it (dist/ is git-ignored).
-Each player needs their own extracted copy of the game.
 """
 import argparse
 import os
@@ -58,82 +53,32 @@ WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED.
 """
 
 README = """SoulCalibur Collection Recompiled
-==============
+=================================
 
-SoulCalibur Collection (Xbox 360) recompiled to run natively on Windows 10/11 (64-bit).
+SoulCalibur IV and V recompiled to run natively on Windows 10/11 (64-bit).
 
-Before the first run
---------------------
-Put your extracted SoulCalibur Collection disc in game\\extracted, so that this file exists:
-    game\\extracted\\default.xex
-(tools\\prepare_game.py in the source tree extracts it from your disc image.)
+Each game needs the files of your own disc in its folder, so that this file exists:
+    game\\sc4\\extracted\\default.xex    (SoulCalibur IV)
+    game\\sc5\\extracted\\default.xex    (SoulCalibur V)
+Either works without the other. Then start SCCLauncher.exe.
 
-Then double-click "SoulCalibur Collection Launcher.exe": choose your settings and press Play.
-(SCCRecomp.exe starts the game directly with the last settings.)
+Needs a DirectX 12 graphics card (Vulkan 1.1 is the fallback) and an up-to-date driver.
 
-Requirements: a DirectX 12 graphics card (Vulkan 1.1 is the fallback) and an
-up-to-date graphics driver.
+F1 (Back + Start on a controller)   settings, key bindings, achievements, quit
+F11                                 fullscreen
+F12                                 screenshot
 
-Controls
---------
-Controllers: XInput, PlayStation 4/5 (USB or Bluetooth), Switch Pro and others.
-PlayStation buttons map by position: Cross = A, Circle = B, Square = X,
-Triangle = Y, Options = Start, Share/Create or touchpad click = Back.
+Settings are in scc.ini, next to the launcher. game\\sc4\\hdd and game\\sc5\\hdd hold each game's
+saves, achievements and shader cache. If graphics look wrong after a driver update, delete the
+folder shaders there. sc4.log and sc5.log record what happened; Report a bug in the launcher
+gathers them.
 
-Keyboard and mouse: WASD move, the mouse turns the camera and aims, left click shoot,
-right click grenade (left weapon in a VS), middle click zoom, Space jump, Left Shift
-melee / dash (Esc too, for back), F anchor, E swap / pick up weapon, R reload, Left Ctrl
-crouch, G grenade, Z / C quick turn, Enter or H harmonizer, Tab PDA, N night vision.
-The cursor is hidden while you play; F1 or Alt+Tab frees it. With no controller
-connected, the game's button prompts show your keys and mouse buttons (Button prompts in the launcher or F1).
-
-Quit to desktop: in the pause menu, hold Back (Backspace) for 1.5 seconds, or use
-the Quit to desktop button in the F1 overlay.
-
-Rebind any key in the F1 overlay (Keyboard bindings: click an action, then press a
-key), with the launcher's Keyboard... button, or in scc.ini (key_a = SPACE).
-
-Keys
-----
-F1   settings overlay (language, display, graphics, performance, controls,
-     achievements; Quit to desktop)
-F5   photo mode (also L3 + R3 together): freezes the game, hides the HUD, free
-     camera; the controls are shown on screen. Screenshots go to screenshots\
-F12  screenshot
-F6   cycle the frame rate (30 / 60 / 120 / 144 / 165 / 240 / monitor)
-F11  fullscreen
-F8   save the next 48 frames to frames\\ (for bug reports)
-F10  start / stop the profiler (profile.txt, for bug reports)
-
-There's no console window; to watch the log while playing, start it with
-SCCRecomp.exe --console. Settings are saved in scc.ini next to SCCRecomp.exe. Some (resolution,
-language) apply at the next start. The first start picks settings to
-suit your graphics card.
-
-Saves, achievements, shader cache
----------------------------------
-game\\hdd holds your saves, achievements.ini and the shader cache (shaders\\).
-The shader cache makes stutter from new effects happen only once; if graphics
-ever look wrong after a driver update, delete game\\hdd\\shaders.
-
-Problems
---------
-scc.log (next to SCCRecomp.exe) records what happened, including crash details.
-"Report a bug..." in the launcher zips the logs, settings and system info (nothing
-else) and opens the GitHub issue page. "Check for updates" compares this build with
-the latest release.
-
-This package contains code translated from your copy of SoulCalibur Collection: it is for your own
-use. Don't share it publicly. Each player needs their own copy of the game.
+This package contains code translated from your copies of the games: it is for your own use.
+Don't share it publicly.
 """
 
-
-def find_exe():
-    for path in ("build/runtime/SCCRecomp.exe", "build/runtime/SCCRecomp"):
-        full = os.path.join(REPO, path)
-        if os.path.exists(full):
-            return full
-    return None
+GAMES = {"sc4": "SoulCalibur IV", "sc5": "SoulCalibur V"}
+RUNTIME = os.path.join(REPO, "build", "runtime")
 
 
 def copy_tree(src, dst):
@@ -154,36 +99,32 @@ def main():
     with open(os.path.join(REPO, "VERSION")) as v:
         version = v.read().strip()
     ap.add_argument("--out", default=os.path.join(REPO, "dist", "scc-recomp-" + version), help="output folder")
-    ap.add_argument("--with-game", action="store_true", help="copy game/extracted into the package (about 4.3 GB)")
+    ap.add_argument("--with-game", action="store_true", help="copy the discs' extracted files into the package")
     ap.add_argument("--with-saves", action="store_true",
-                    help="copy game/hdd (saves, achievements, shader cache) into the package")
+                    help="copy each game's hdd (saves, achievements, shader cache) into the package")
     ap.add_argument("--zip", action="store_true", help="also make <out>.zip")
     args = ap.parse_args()
 
-    exe = find_exe()
-    if not exe:
-        sys.exit("No build/runtime/SCCRecomp.exe - run python tools/build.py first.")
+    games = [g for g in GAMES if os.path.exists(os.path.join(RUNTIME, g.upper() + "Recomp.exe"))]
+    if not games:
+        sys.exit("No game is built - run python tools/build.py first.")
     out = os.path.abspath(args.out)
-    print(f"== Packaging {exe}\n   into {out}")
-    if os.path.exists(os.path.join(out, "SCCRecomp.exe")):
-        os.remove(os.path.join(out, "SCCRecomp.exe"))
-    os.makedirs(os.path.join(out, "game", "extracted"), exist_ok=True)
-    os.makedirs(os.path.join(out, "game", "hdd"), exist_ok=True)
-    shutil.copy2(exe, os.path.join(out, os.path.basename(exe)))
-    launcher = os.path.join(os.path.dirname(exe), "SCCLauncher.exe")
-    if os.path.exists(launcher):
-        shutil.copy2(launcher, os.path.join(out, "SoulCalibur Collection Launcher.exe"))
-    else:
-        print("   (no SCCLauncher.exe in the build - the package has the game only)")
-    # HD button icons (the project's own drawings, assets/hd_textures).
-    hd = os.path.join(REPO, "assets", "hd_textures")
-    if os.path.isdir(hd):
-        copy_tree(hd, os.path.join(out, "hd_textures"))
+    print(f"== Packaging {', '.join(GAMES[g] for g in games)}\n   into {out}")
+    os.makedirs(out, exist_ok=True)
+    for name in ["SCCLauncher.exe"] + [g.upper() + "Recomp.exe" for g in games]:
+        shutil.copy2(os.path.join(RUNTIME, name), os.path.join(out, name))
+    for g in games:
+        for part, wanted in (("extracted", args.with_game), ("hdd", args.with_saves)):
+            src, dst = os.path.join(REPO, "game", g, part), os.path.join(out, "game", g, part)
+            os.makedirs(dst, exist_ok=True)
+            if wanted and os.path.isdir(src):
+                print(f"== Copying {GAMES[g]}, {part}")
+                print(f"   {copy_tree(src, dst)} files")
 
     with open(os.path.join(out, "README.txt"), "w", newline="\r\n") as f:
         f.write(README)
     with open(os.path.join(out, "THIRD-PARTY-NOTICES.txt"), "w", newline="\r\n", encoding="utf-8") as f:
-        f.write("SCCRecomp.exe includes the following libraries.\n\n")
+        f.write("The games' programs include the following libraries.\n\n")
         for title, path in NOTICES:
             full = os.path.join(REPO, path)
             f.write("=" * 78 + "\n" + title + "\n" + "=" * 78 + "\n")
@@ -195,22 +136,9 @@ def main():
         f.write("=" * 78 + "\n" + NIS_NOTICE)
         f.write("=" * 78 + "\n" + SMAA_NOTICE)
         f.write("\nFFmpeg is used under the LGPL 2.1; its source is in the Xenia submodule\n"
-                "(thirdparty/xenia/third_party/FFmpeg) of the SoulCalibur Collection Recomp source tree.\n")
+                "(thirdparty/xenia/third_party/FFmpeg) of the source tree.\n")
 
-    game_src = os.path.join(REPO, "game", "extracted")
-    if args.with_game:
-        if not os.path.exists(os.path.join(game_src, "default.xex")):
-            sys.exit("--with-game: game/extracted/default.xex not found")
-        print("== Copying game files (this takes a while)")
-        n = copy_tree(game_src, os.path.join(out, "game", "extracted"))
-        print(f"   {n} files")
-    if args.with_saves:
-        hdd_src = os.path.join(REPO, "game", "hdd")
-        if os.path.isdir(hdd_src):
-            print("== Copying saves, achievements and shader cache")
-            n = copy_tree(hdd_src, os.path.join(out, "game", "hdd"))
-            print(f"   {n} files")
-    ini = os.path.join(REPO, "scc.ini")
+    ini = os.path.join(RUNTIME, "scc.ini")
     if os.path.exists(ini) and not os.path.exists(os.path.join(out, "scc.ini")):
         shutil.copy2(ini, os.path.join(out, "scc.ini"))   # your current settings as the starting point
 
@@ -225,13 +153,10 @@ def main():
                     z.write(full, rel)
         print(f"   {os.path.getsize(zip_path) / (1 << 20):.0f} MB")
 
-    has_game = os.path.exists(os.path.join(out, "game", "extracted", "default.xex"))
-    print("\n== Done: " + out)
-    if not has_game:
-        print("   Put your extracted disc in game\\extracted (default.xex and the folders next to it),")
-        print("   or run again with --with-game. Then double-click \"SoulCalibur Collection Launcher.exe\".")
-    else:
-        print("   Double-click \"SoulCalibur Collection Launcher.exe\" to play.")
+    print("\n== Done: " + out + "\n   Start SCCLauncher.exe there.")
+    for g in games:
+        if not os.path.exists(os.path.join(out, "game", g, "extracted", "default.xex")):
+            print(f"   {GAMES[g]} still needs its extracted disc in game\\{g}\\extracted (or run again with --with-game).")
 
 
 if __name__ == "__main__":

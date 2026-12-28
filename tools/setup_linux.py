@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
 """Set up and build SoulCalibur Collection Recompiled on Linux (Steam Deck, Bazzite, other distros).
 
-    python3 setup_linux.py --iso ~/Games/SoulCalibur.iso            # first time
-    python3 setup_linux.py                                   # later: update and rebuild
+    python3 setup_linux.py --iso ~/Games/SC4.iso                          # one game
+    python3 setup_linux.py --iso ~/Games/SC4.iso --iso ~/Games/SC5.iso     # both
+    python3 setup_linux.py                                                # later: update and rebuild
 
-The game is built as a Windows program and runs with Proton (or Wine). Nothing
+Either game works without the other. To add the second later, run it with that disc's --iso.
+
+The games are built as Windows programs and run with Proton (or Wine). Nothing
 is installed system-wide and no root is needed: the tools that aren't already
 there (CMake, Ninja, llvm-mingw for the Windows build, a C++ compiler for the
 recompiler) are downloaded into <folder>/tools, the source goes into
-<folder>/scc-recomp, and tools/build.py builds it from your disc.
+<folder>/scc-recomp, and tools/build.py builds them from your discs.
 Needs git and python3 (both come with SteamOS and Bazzite).
 
 Afterwards add <folder>/scc-recomp/build/windows/runtime/SCCLauncher.exe to
@@ -133,7 +136,7 @@ def run(cmd, **kw):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--iso", help="your SoulCalibur Collection disc image (only needed the first time)")
+    ap.add_argument("--iso", action="append", default=[], help="your SoulCalibur IV or V disc image (only needed the first time; twice for both games)")
     ap.add_argument("--dir", default=os.path.expanduser("~/scc-recomp"), help="install folder (default ~/scc-recomp)")
     ap.add_argument("--branch", help="build this branch / tag instead of the latest release")
     args = ap.parse_args()
@@ -146,13 +149,15 @@ def main():
     tools = os.path.join(root, "tools")
     repo = os.path.join(root, "scc-recomp")
     os.makedirs(tools, exist_ok=True)
-    if not args.iso and not os.path.exists(os.path.join(repo, "game", "extracted", "default.xex")):
-        sys.exit("Pass your disc image the first time: python3 setup_linux.py --iso /path/to/SoulCalibur.iso")
-    if args.iso and not os.path.exists(args.iso):
-        sys.exit(f"{args.iso} doesn't exist.")
+    have = [g for g in ("sc4", "sc5") if os.path.exists(os.path.join(repo, "game", g, "extracted", "default.xex"))]
+    if not args.iso and not have:
+        sys.exit("Pass your disc image the first time (or both): python3 setup_linux.py --iso /path/to/SoulCalibur.iso")
+    for iso in args.iso:
+        if not os.path.exists(iso):
+            sys.exit(f"{iso} doesn't exist.")
     free = shutil.disk_usage(root).free >> 30
-    if free < 14:
-        print(f"   Warning: {free} GB free here; the first build needs about 14 GB.")
+    if free < 6 + 8 * len(args.iso):
+        print(f"   Warning: {free} GB free here; this needs about {6 + 8 * len(args.iso)} GB.")
 
     say("Tools")
     env = dict(os.environ)
@@ -203,8 +208,8 @@ def main():
 
     say("Building")
     cmd = [sys.executable, os.path.join(repo, "tools", "build.py")]
-    if args.iso:
-        cmd += ["--iso", os.path.abspath(args.iso)]
+    for iso in args.iso:
+        cmd += ["--iso", os.path.abspath(iso)]
     if run(cmd, cwd=repo, env=env) != 0:
         sys.exit("The build failed; the output above says why.")
 
@@ -215,7 +220,7 @@ Done. To play:
      {launcher}
   2. In its Properties > Compatibility, tick "Force the use of a specific Steam
      Play compatibility tool" and choose Proton (the newest, or Proton Experimental).
-  3. Start it from Steam (Game Mode works too). The launcher's Play starts the game.
+  3. Start it from Steam (Game Mode works too). The launcher has a Play button for each game.
 Run this again later to update and rebuild.""")
 
 

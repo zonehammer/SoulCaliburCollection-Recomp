@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Soak test: plays through the menus and into the first level with scripted
-input (SCC_AUTOPRESS), then checks scc.log for crashes, hangs and new stubs.
+input (SCC_AUTOPRESS), then checks the log for crashes, hangs and new stubs.
 
     python tools/soak_test.py                 # one run, about 6 minutes
     python tools/soak_test.py --runs 3        # three runs back to back
@@ -66,8 +66,8 @@ def script_seconds(script):
     return total
 
 
-def find_exe():
-    for path in ("build/runtime/SCCRecomp.exe", "build/windows/runtime/SCCRecomp.exe", "build/runtime/SCCRecomp"):
+def find_exe(game):
+    for path in (f"build/runtime/{game.upper()}Recomp.exe", f"build/windows/runtime/{game.upper()}Recomp.exe"):
         full = os.path.join(REPO, path)
         if os.path.exists(full):
             return full
@@ -109,7 +109,7 @@ def record(exe, out_dir, keep_saves):
     hdd = None
     args = [exe, "--log", log_path]
     if not keep_saves:
-        hdd = tempfile.mkdtemp(prefix="fr-soak-hdd-")
+        hdd = tempfile.mkdtemp(prefix="scc-soak-hdd-")
         args += ["--hdd", hdd]
     env = dict(os.environ)
     env.update({"SCC_RECORD_INPUT": path, "SCC_NO_DIALOGS": "1", "SCC_NO_SKIP_INTRO": "1"})
@@ -134,7 +134,7 @@ def run_once(exe, inputs, limit, index, out_dir, hang_seconds, keep_saves):
     hdd = None
     args = [exe, "--log", log_path]
     if not keep_saves:
-        hdd = tempfile.mkdtemp(prefix="fr-soak-hdd-")
+        hdd = tempfile.mkdtemp(prefix="scc-soak-hdd-")
         args += ["--hdd", hdd]
     env = dict(os.environ)
     env.update(inputs)
@@ -153,7 +153,7 @@ def run_once(exe, inputs, limit, index, out_dir, hang_seconds, keep_saves):
             if size != last_size:
                 last_size, last_change = size, now
             elif now - last_change > hang_seconds:
-                verdict = f"hang: scc.log stopped growing for {hang_seconds} s"
+                verdict = f"hang: the log stopped growing for {hang_seconds} s"
                 break
             if now - start > limit:
                 verdict = f"timeout: the script didn't finish within {limit:.0f} s"
@@ -192,7 +192,8 @@ def run_once(exe, inputs, limit, index, out_dir, hang_seconds, keep_saves):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--exe", help="SCCRecomp.exe to test (default: the one in build/)")
+    ap.add_argument("--game", choices=["sc4", "sc5"], default="sc4", help="which game (default sc4)")
+    ap.add_argument("--exe", help="the program to test (default: that game's in build/)")
     ap.add_argument("--runs", type=int, default=1)
     ap.add_argument("--script", default=DEFAULT_SCRIPT, help="SCC_AUTOPRESS steps (see runtime/src/input.cpp)")
     ap.add_argument("--delay", type=float, default=15, help="seconds before the script starts (intro videos)")
@@ -203,9 +204,9 @@ def main():
     args = ap.parse_args()
     script_given = any(a == "--script" or a.startswith("--script=") for a in sys.argv[1:])
 
-    exe = os.path.abspath(args.exe) if args.exe else find_exe()
+    exe = os.path.abspath(args.exe) if args.exe else find_exe(args.game)
     if not exe or not os.path.exists(exe):
-        sys.exit("No SCCRecomp.exe found - build first (python tools/build.py) or pass --exe.")
+        sys.exit("The game's program isn't there - build first (python tools/build.py) or pass --exe.")
     out_dir = os.path.join(REPO, "soak")
     os.makedirs(out_dir, exist_ok=True)
     if args.record:

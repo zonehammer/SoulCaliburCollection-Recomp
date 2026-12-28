@@ -84,12 +84,12 @@ jobs:
       - name: Build
         shell: pwsh
         run: |
-          cmake --build build --target XenonAnalyse XenonRecomp SCCRecomp SCCLauncher SCCSetup -- -k 0 2>&1 | Tee-Object -FilePath build.log
+          cmake --build build --target XenonAnalyse XenonRecomp SC4Recomp SC5Recomp SCCLauncher SCCSetup -- -k 0 2>&1 | Tee-Object -FilePath build.log
           if ($LASTEXITCODE -ne 0) {
             # Surface compiler/linker errors as annotations (readable without downloading logs).
             # GitHub keeps only 10 annotations per step, so pack the unique ones into a few.
             $lines = Select-String -Path build.log -Pattern 'error:|error\(|FAILED:|undefined' |
-              ForEach-Object { ($_.Line.Trim() -replace '^.*?[\\/]Claudtest1[\\/]Claudtest1[\\/]', '') } |
+              ForEach-Object { $_.Line.Trim() } |
               Select-Object -Unique -First 400
             for ($i = 0; $i -lt $lines.Count; $i += 40) {
               $chunk = ($lines[$i..([Math]::Min($i + 39, $lines.Count - 1))] -join '%0A')
@@ -108,22 +108,23 @@ jobs:
       - name: Smoke test
         shell: pwsh
         run: |
-          # With no game present the runtime must start, log, and exit with code 1.
-          # (A windowed app: PowerShell doesn't wait for it, so Start-Process -Wait.)
-          $p = Start-Process build\runtime\SCCRecomp.exe -ArgumentList '--game','no-such-folder','--log','smoke.log' -Wait -PassThru -NoNewWindow
-          if ($p.ExitCode -ne 1) { throw "unexpected exit code $($p.ExitCode)" }
-          Get-Content smoke.log
-          # Physical memory must be mirrored across the 0xA/0xC/0xE views.
-          $p = Start-Process build\runtime\SCCRecomp.exe -ArgumentList '--selftest' -Wait -PassThru -NoNewWindow
-          $selftest = $p.ExitCode
-          Get-Content selftest.log | ForEach-Object { Write-Output "::notice::$_" }
-          if ($selftest -ne 0) { throw "memory self-test failed" }
-          # The same with the fixed-address mapping Wine / Proton get (no placeholders).
-          $env:SCC_NO_PLACEHOLDERS = '1'
-          $p = Start-Process build\runtime\SCCRecomp.exe -ArgumentList '--selftest' -Wait -PassThru -NoNewWindow
-          Remove-Item Env:SCC_NO_PLACEHOLDERS
-          Get-Content selftest.log | ForEach-Object { Write-Output "::notice::(no placeholders) $_" }
-          if ($p.ExitCode -ne 0) { throw "memory self-test without placeholders failed" }
+          foreach ($exe in 'SC4Recomp.exe', 'SC5Recomp.exe') {
+            # With no game present the runtime must start, log, and exit with code 1.
+            # (A windowed app: PowerShell doesn't wait for it, so Start-Process -Wait.)
+            $p = Start-Process build\runtime\$exe -ArgumentList '--game','no-such-folder','--log','smoke.log' -Wait -PassThru -NoNewWindow
+            if ($p.ExitCode -ne 1) { throw "${exe}: unexpected exit code $($p.ExitCode)" }
+            Get-Content smoke.log
+            # Physical memory must be mirrored across the 0xA/0xC/0xE views.
+            $p = Start-Process build\runtime\$exe -ArgumentList '--selftest' -Wait -PassThru -NoNewWindow
+            Get-Content selftest.log | ForEach-Object { Write-Output "::notice::$exe $_" }
+            if ($p.ExitCode -ne 0) { throw "$exe memory self-test failed" }
+            # The same with the fixed-address mapping Wine / Proton get (no placeholders).
+            $env:SCC_NO_PLACEHOLDERS = '1'
+            $p = Start-Process build\runtime\$exe -ArgumentList '--selftest' -Wait -PassThru -NoNewWindow
+            Remove-Item Env:SCC_NO_PLACEHOLDERS
+            Get-Content selftest.log | ForEach-Object { Write-Output "::notice::(no placeholders) $exe $_" }
+            if ($p.ExitCode -ne 0) { throw "$exe memory self-test without placeholders failed" }
+          }
           & build\thirdparty\XenonRecomp\XenonRecomp\XenonRecomp.exe
           if ($LASTEXITCODE -ne 0) { throw "XenonRecomp.exe failed to start" }
 
@@ -132,9 +133,11 @@ jobs:
         continue-on-error: true
         shell: pwsh
         run: |
-          # A stand-in game folder so the launcher shows its normal state (Play enabled).
-          New-Item -ItemType Directory -Force build\game\extracted | Out-Null
-          Set-Content build\game\extracted\default.xex 'stand-in'
+          # Stand-in game folders so the launcher shows its normal state (both Play cards lit).
+          foreach ($g in 'sc4', 'sc5') {
+            New-Item -ItemType Directory -Force build\game\$g\extracted | Out-Null
+            Set-Content build\game\$g\extracted\default.xex 'stand-in'
+          }
           $p = Start-Process build\runtime\SCCLauncher.exe -ArgumentList '--snapshot',"$PWD\launcher.png" -Wait -PassThru
           Write-Output "launcher snapshot: exit $($p.ExitCode)"
           $p = Start-Process build\runtime\SCCSetup.exe -ArgumentList '--snapshot',"$PWD\setup.png" -Wait -PassThru
@@ -174,7 +177,7 @@ jobs:
         if: matrix.toolchain == 'llvm-mingw'
         uses: actions/upload-artifact@v4
         with:
-          name: XenonRecomp-FR-windows-x64
+          name: XenonRecomp-SCC-windows-x64
           path: |
             build/thirdparty/XenonRecomp/XenonRecomp/XenonRecomp.exe
             build/thirdparty/XenonRecomp/XenonAnalyse/XenonAnalyse.exe

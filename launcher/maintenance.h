@@ -1,7 +1,7 @@
 // Disk space clean-up shared by Setup and the launcher.
 //
-// An install is <root>\scc-recomp (the source, the extracted disc in
-// game\extracted, saves in game\hdd, the build in build) plus, for Setup
+// An install is <root>\scc-recomp (the source, the extracted discs in
+// game\sc4 and game\sc5, extracted; saves in hdd beside them, the build in build) plus, for Setup
 // installs, <root>\tools (Git, CMake, Ninja, Clang, Python). Once built, the
 // game only needs build\runtime's programs and game\: the compiler's object
 // files and libraries, the generated C++ and the tools are only needed to

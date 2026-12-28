@@ -1,4 +1,4 @@
-// Version-info block shared by SCCRecomp.exe, SCCLauncher.exe and SCCSetup.exe.
+// Version-info block shared by SC4Recomp.exe, SC5Recomp.exe, SCCLauncher.exe and SCCSetup.exe.
 // Windows shows it under Properties > Details, and antivirus heuristics trust an exe with
 // one more than an anonymous one. Include it from a .rc after defining:
 //   SCC_VI_DESCRIPTION  "..."   (FileDescription)
