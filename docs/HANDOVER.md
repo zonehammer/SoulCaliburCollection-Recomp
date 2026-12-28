@@ -43,10 +43,11 @@ Speed, on the processor (28 December 2026, a fight at 720p on an i9-13900K)
 - V resolves an empty region about 250 times a second, which wrote two lines each to `xenia_gpu.log` (42 MB in one session). Only
   the first ones are written now.
 - What is left is mostly real work: about 84% of a core in IV, 93% in V, over all threads.
-- Not done: the graphics side. A frame takes 0.6 to 1.3 ms on an RTX 4090 at 720p, close to half of it copying finished pictures
-  into the console's memory layout and back (resolves and texture loads). Handing them over directly would save most on weak
-  cards, but it is a deep change in Xenia. Also not done: a test on a real low-end PC or handheld. On four of the i9's small cores
-  both the old and the new build of IV hold 60 FPS.
+- The graphics side was measured and left alone: 0.7 ms a frame in IV and 1.3 in V on an RTX 4090 at 720p. Dead to Rights' fix (only
+  sending what really changed) saves 0.01 to 0.02 ms here, because these games' data does change, so it isn't in. Every picture
+  they copy is used. Handing finished pictures over without the trip through the console's memory might save about a tenth (an
+  estimate), as a deep change in Xenia.
+- Not done: a test on a real low-end PC or handheld. On four of the i9's small cores both the old and the new build of IV hold 60 FPS.
 - `SCC_PROFILE=<seconds>,<delay>` with `tools/resolve_profile.py`, and `SCC_GPU_WORK_LOG=1`, show where the time goes.
 
 Causes worth knowing
@@ -80,6 +81,6 @@ Tests: `SCC_AUTOPRESS` with `SCC_AUTOPRESS_DELAY`, `SCC_P2_PRESS` for player 2; 
 that take the real ones' path (with `player_two = 2` the second is the keyboard); `SCC_PAD_LOG=1` logs what the game gets; `SCC_TEST_VOLUME=5` plays quietly (percent);
 `SCC_DUMP_FRAMES`; `SCC_SIDE_DEVICES=<p1><p2>`; `SCC_TEXT_LIST`. Off switches: `SCC_NO_SIDE_PICTURES=1`, `SCC_NO_TEXT_PATCH=1`.
 
-Not checked: story modes and the other modes from start to finish, arenas in ultrawide beyond one a game (scenery may pop in at the
-sides), 32:9 and a real ultrawide monitor, two real controllers at once, a real keyboard as player 2 in a fight, V's one-hit K.O. to the
+Not checked: story modes and the other modes from start to finish, arenas in ultrawide beyond a few in each game (scenery may pop in at the
+sides), a real ultrawide monitor (32:9 was checked in pictures: IV's story, versus, Arcade, Tower and Training, V's story and versus), two real controllers at once, a real keyboard as player 2 in a fight, V's one-hit K.O. to the
 end of a round, DLC, sound by ear, handhelds, Linux.

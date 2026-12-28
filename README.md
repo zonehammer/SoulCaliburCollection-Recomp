@@ -66,7 +66,7 @@ At 21:9:
 two players. Please [report](https://github.com/zonehammer/SoulCaliburCollection-Recomp/issues) what you find.
 
 Not tested yet: the story modes, Tower of Lost Souls, Legendary Souls and character creation from start to finish, every arena
-in ultrawide, a real ultrawide monitor, 32:9, DLC, handheld PCs and Linux. Online play isn't supported.
+in ultrawide, a real ultrawide monitor, DLC, handheld PCs and Linux. Online play isn't supported.
 
 These discs are supported. Setup says so if yours is another version:
 
