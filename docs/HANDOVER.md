@@ -36,6 +36,19 @@ What each file does
 - IV reads its exposure back from a tiny picture the GPU writes; without the small readback in the Xenia patch every arena is far
   too bright.
 
+Speed, on the processor (28 December 2026, a fight at 720p on an i9-13900K)
+- IV's main thread spun in Direct3D's fence wait (sub_823DB090 calling sub_823DFE90) for about 14 of every 16.7 ms. It sleeps now
+  (`gpu_wait.cpp`): 173% of a core before, 108% after, same frame rate and pacing. V has the same wait (sub_824D3D18, sub_824DA300)
+  but rarely waits long. `SCC_GPU_WAIT=0` is the old way.
+- V resolves an empty region about 250 times a second, which wrote two lines each to `xenia_gpu.log` (42 MB in one session). Only
+  the first ones are written now.
+- What is left is mostly real work: about 84% of a core in IV, 93% in V, over all threads.
+- Not done: the graphics side. A frame takes 0.6 to 1.3 ms on an RTX 4090 at 720p, close to half of it copying finished pictures
+  into the console's memory layout and back (resolves and texture loads). Handing them over directly would save most on weak
+  cards, but it is a deep change in Xenia. Also not done: a test on a real low-end PC or handheld. On four of the i9's small cores
+  both the old and the new build of IV hold 60 FPS.
+- `SCC_PROFILE=<seconds>,<delay>` with `tools/resolve_profile.py`, and `SCC_GPU_WORK_LOG=1`, show where the time goes.
+
 Causes worth knowing
 - A value that tells a fight from a menu must be watched through a long fight with moves, K.O.s and a retry, and after quitting to
   the menu. Two that looked right in short fights weren't. `SCC_WIDE_LOG=1` logs its changes, and

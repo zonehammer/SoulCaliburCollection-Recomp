@@ -64,3 +64,13 @@ __attribute__((alias("__imp__sub_82490530"))) PPC_WEAK_FUNC(sub_82490530);
 PPC_FUNC_IMPL(__imp__sub_82490530) {
 	PPC_FUNC_PROLOGUE();
 }
+
+__attribute__((alias("__imp__sub_823DFE90"))) PPC_WEAK_FUNC(sub_823DFE90);
+PPC_FUNC_IMPL(__imp__sub_823DFE90) {
+	PPC_FUNC_PROLOGUE();
+}
+
+__attribute__((alias("__imp__sub_824DA300"))) PPC_WEAK_FUNC(sub_824DA300);
+PPC_FUNC_IMPL(__imp__sub_824DA300) {
+	PPC_FUNC_PROLOGUE();
+}

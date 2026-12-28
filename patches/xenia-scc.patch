@@ -3653,7 +3653,7 @@ index 8f6087b05..47c87eec0 100644
  
  static void set_name(HANDLE thread, const std::string_view name) {
 diff --git a/src/xenia/gpu/command_processor.cc b/src/xenia/gpu/command_processor.cc
-index ce08d19bd..b9c706914 100644
+index ce08d19bd..431ab8790 100644
 --- a/src/xenia/gpu/command_processor.cc
 +++ b/src/xenia/gpu/command_processor.cc
 @@ -9,6 +9,15 @@
@@ -4448,7 +4448,7 @@ index ce08d19bd..b9c706914 100644
      if (is_end_via_z_pass || is_end_via_z_fail) {
        pSampleCounts->ZPass_A = fake_sample_count;
        pSampleCounts->Total_A = fake_sample_count;
-@@ -1377,11 +2045,51 @@ bool CommandProcessor::ExecutePacketType3Draw(RingBuffer* reader,
+@@ -1377,11 +2045,60 @@ bool CommandProcessor::ExecutePacketType3Draw(RingBuffer* reader,
        // shader has memexport.
        // TODO(Triang3l || JoelLinn): Handle this properly in the render
        // backends.
@@ -4497,10 +4497,19 @@ index ce08d19bd..b9c706914 100644
 +          WriteRegister(scc_column + i * 4, scc_x_was[i]);
 +      }
 +#endif
++#if XE_WET_RUNTIME
++      // The first ones, then the 128th, 256th and so on: some titles have
++      // hundreds a second that do no harm.
++      static uint32_t scc_failed_draws = 0;
++      if (!draw_succeeded && ++scc_failed_draws > 64 &&
++          (scc_failed_draws & (scc_failed_draws - 1))) {
++        draw_succeeded = true;  // only the message below is left out
++      }
++#endif
        if (!draw_succeeded) {
          XELOGE("{}({}, {}, {}): Failed in backend", opcode_name,
                 vgt_draw_initiator.num_indices,
-@@ -1455,10 +2163,14 @@ bool CommandProcessor::ExecutePacketType3_SET_CONSTANT(RingBuffer* reader,
+@@ -1455,10 +2172,14 @@ bool CommandProcessor::ExecutePacketType3_SET_CONSTANT(RingBuffer* reader,
        reader->AdvanceRead((count - 1) * sizeof(uint32_t));
        return true;
    }
@@ -4515,7 +4524,7 @@ index ce08d19bd..b9c706914 100644
    return true;
  }
  
-@@ -1467,10 +2179,14 @@ bool CommandProcessor::ExecutePacketType3_SET_CONSTANT2(RingBuffer* reader,
+@@ -1467,10 +2188,14 @@ bool CommandProcessor::ExecutePacketType3_SET_CONSTANT2(RingBuffer* reader,
                                                          uint32_t count) {
    uint32_t offset_type = reader->ReadAndSwap<uint32_t>();
    uint32_t index = offset_type & 0xFFFF;
@@ -4530,7 +4539,7 @@ index ce08d19bd..b9c706914 100644
    return true;
  }
  
-@@ -1506,11 +2222,20 @@ bool CommandProcessor::ExecutePacketType3_LOAD_ALU_CONSTANT(RingBuffer* reader,
+@@ -1506,11 +2231,20 @@ bool CommandProcessor::ExecutePacketType3_LOAD_ALU_CONSTANT(RingBuffer* reader,
        return true;
    }
    trace_writer_.WriteMemoryRead(CpuToGpu(address), size_dwords * 4);
@@ -4551,7 +4560,7 @@ index ce08d19bd..b9c706914 100644
    return true;
  }
  
-@@ -1518,10 +2243,14 @@ bool CommandProcessor::ExecutePacketType3_SET_SHADER_CONSTANTS(
+@@ -1518,10 +2252,14 @@ bool CommandProcessor::ExecutePacketType3_SET_SHADER_CONSTANTS(
      RingBuffer* reader, uint32_t packet, uint32_t count) {
    uint32_t offset_type = reader->ReadAndSwap<uint32_t>();
    uint32_t index = offset_type & 0xFFFF;
@@ -24840,10 +24849,18 @@ index 000000000..eb216c645
 +
 +#endif  // XENIA_GPU_D3D12_WET_SMAA_TEX_H_
 diff --git a/src/xenia/gpu/draw_util.cc b/src/xenia/gpu/draw_util.cc
-index c0302f480..1d329a354 100644
+index c0302f480..b8a96a6f1 100644
 --- a/src/xenia/gpu/draw_util.cc
 +++ b/src/xenia/gpu/draw_util.cc
-@@ -90,6 +90,10 @@ const int8_t kD3D10StandardSamplePositions2x[2][2] = {{4, 4}, {-4, -4}};
+@@ -10,6 +10,7 @@
+ #include "xenia/gpu/draw_util.h"
+ 
+ #include <algorithm>
++#include <atomic>
+ #include <cmath>
+ 
+ #include "xenia/base/assert.h"
+@@ -90,6 +91,10 @@ const int8_t kD3D10StandardSamplePositions2x[2][2] = {{4, 4}, {-4, -4}};
  const int8_t kD3D10StandardSamplePositions4x[4][2] = {
      {-2, -6}, {6, -2}, {-6, 2}, {2, 6}};
  
@@ -24854,6 +24871,20 @@ index c0302f480..1d329a354 100644
  void GetPreferredFacePolygonOffset(const RegisterFile& regs,
                                     bool primitive_polygonal, float& scale_out,
                                     float& offset_out) {
+@@ -935,7 +940,12 @@ bool GetResolveInfo(const RegisterFile& regs, const Memory& memory,
+ 
+   assert_true(x0 < x1 && y0 < y1);
+   if (x0 >= x1 || y0 >= y1) {
+-    XELOGE("Resolve region is empty");
++#if XE_WET_RUNTIME
++    // Normal in some titles (SoulCalibur V: 250 a second), so not each time.
++    static std::atomic<uint32_t> scc_empty_resolves{0};
++    if (scc_empty_resolves.fetch_add(1, std::memory_order_relaxed) < 4)
++#endif
++      XELOGE("Resolve region is empty");
+     return false;
+   }
+ 
 diff --git a/src/xenia/gpu/draw_util.h b/src/xenia/gpu/draw_util.h
 index deb1b76f9..74c550aa0 100644
 --- a/src/xenia/gpu/draw_util.h

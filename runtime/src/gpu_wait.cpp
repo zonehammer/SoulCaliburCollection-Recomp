@@ -8,7 +8,9 @@
 // command processor writes something that could be the fence (it signals after
 // MEM_WRITE / EVENT_WRITE* / scratch registers / the read pointer write-back), with
 // a 2 ms limit so nothing can hang on a signal we don't send. (WET's addresses. Viking's
-// D3D has the same loop: sub_821EFE28 calling sub_821D9410.)
+// D3D has the same loop: sub_821EFE28 calling sub_821D9410. SoulCalibur IV:
+// sub_823DB090 calling sub_823DFE90, a whole core busy; V: sub_824D3D18 calling
+// sub_824DA300.)
 #include "game.h"
 #include "gpu/renderer.h"
 #include "log.h"
@@ -31,6 +33,10 @@ namespace
 
 #if GAME_VBFA
     constexpr uint32_t kFenceLoopReturn = 0x821EFEB8;   // lr of the call in sub_821EFE28
+#elif GAME_SC4
+    constexpr uint32_t kFenceLoopReturn = 0x823DB120;   // lr of the call in sub_823DB090
+#elif GAME_SC5
+    constexpr uint32_t kFenceLoopReturn = 0x824D3DB0;   // lr of the call in sub_824D3D18
 #else
     constexpr uint32_t kFenceLoopReturn = 0x8305EA78;   // lr of the call in sub_8305E9E0
 #endif
@@ -38,8 +44,13 @@ namespace
     // sub_8305E9E0's loop condition: the fence hasn't been reached yet.
     bool FencePending(uint8_t* base, uint32_t device, uint32_t fence)
     {
-        uint32_t top = PPC_LOAD_U32(device + 10908);
-        uint32_t cur = PPC_LOAD_U32(PPC_LOAD_U32(device + 10896));
+#if GAME_SC5
+        constexpr uint32_t kTop = 11036, kReached = 11024;
+#else
+        constexpr uint32_t kTop = 10908, kReached = 10896;
+#endif
+        uint32_t top = PPC_LOAD_U32(device + kTop);
+        uint32_t cur = PPC_LOAD_U32(PPC_LOAD_U32(device + kReached));
         return top - fence < top - cur;
     }
 
@@ -120,4 +131,28 @@ PPC_FUNC(sub_821D9410)
     }
     __imp__sub_821D9410(ctx, base);
 }
+#endif
+
+#if GAME_SC
+namespace
+{
+    // Called with the fence loop's registers still live: r31 = device, r30 = fence.
+    void Wait(PPCContext& ctx, uint8_t* base)
+    {
+        if (ctx.lr != kFenceLoopReturn || !scc::options::GpuWait())
+            return;
+        static std::atomic<bool> logged{ false };
+        if (!logged.exchange(true))
+            scc::Log("GPU wait: the game sleeps until the GPU is done, instead of spinning");
+        WaitForFence(base, ctx.r31.u32, ctx.r30.u32);
+    }
+}
+#endif
+
+#if GAME_SC4
+extern "C" void __imp__sub_823DFE90(PPCContext& ctx, uint8_t* base);
+PPC_FUNC(sub_823DFE90) { Wait(ctx, base); __imp__sub_823DFE90(ctx, base); }
+#elif GAME_SC5
+extern "C" void __imp__sub_824DA300(PPCContext& ctx, uint8_t* base);
+PPC_FUNC(sub_824DA300) { Wait(ctx, base); __imp__sub_824DA300(ctx, base); }
 #endif

@@ -751,7 +751,7 @@ namespace scc::options
         s_fov = 90;
         s_refreshGpuMemory = false;
         s_rov = false;
-        s_gpuWait = GAME_VBFA != 0;   // Viking: always on (gpu_wait.cpp, scc_jobs.cpp); SCC_GPU_WAIT=0 for a test
+        s_gpuWait = GAME_VBFA || GAME_SC;   // always on (gpu_wait.cpp); SCC_GPU_WAIT=0 for a test
 #endif
         if (const char* v = std::getenv("SCC_FPS"))
             s_fps = Valid(std::atoi(v));
