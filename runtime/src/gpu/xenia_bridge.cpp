@@ -3411,6 +3411,7 @@ namespace scc::renderer
             scc::renderer_host::Log(text);
         };
         xe::gpu::scc_glow_ps_hash = GAME_SC4 ? 0xBE907F5ECB693EBDull : 0x5416158F189F89BDull;
+        xe::gpu::scc_blur_ps_hash = GAME_SC4 ? 0x298014AEC174AA43ull : 0;
         xe::gpu::scc_hud_ps_hash = GAME_SC4 ? 0xEC9B52789DD888F2ull : 0x7ABDFEFBCADB4BF9ull;
         xe::gpu::scc_grain_ps_hash = GAME_SC4 ? 0x30FE28F03CDE4807ull : 0x533C56023E787E53ull;
         xe::gpu::scc_border_ps_hash = 0;

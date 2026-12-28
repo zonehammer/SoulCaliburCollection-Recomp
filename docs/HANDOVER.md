@@ -57,6 +57,8 @@ Causes worth knowing
 - Health bars stretched in ultrawide at the start of a round and at a K.O.: the picture is finished by another shader there, so the
   HUD wasn't recognised. The first HUD piece after the glow's last step now counts too, and a frame's shape is settled once, with
   its HUD (`FrIsBorderDraw`, `FrFrameShape`). `SCC_SHAPE_LOG=1` and `SCC_SHAPE_DRAWS=1` show it.
+- Health bars stretched for a whole fight in IV's volcano arena (Tower, floor 1): its heat haze replaces the glow's last step. The
+  blur before it, 298014AEC174AA43, is the same everywhere and counts too now. V kept its last step in the arenas tried.
 - Crackling in V: CRI decodes the music itself every 17 ms, only just ahead. The output took frames in bursts and it ran dry about
   twice a second. The mixing is now called evenly, steered by the output's queue (`AudioThreadMain` in `kernel/misc.cpp`).
   `SCC_AUDIO_BURSTS=1` is the old way; `SCC_AUDIO_DUMP=<file>` records the mix, `SCC_XMA_CSV=<file>` the times.

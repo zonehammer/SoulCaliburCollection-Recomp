@@ -3653,7 +3653,7 @@ index 8f6087b05..47c87eec0 100644
  
  static void set_name(HANDLE thread, const std::string_view name) {
 diff --git a/src/xenia/gpu/command_processor.cc b/src/xenia/gpu/command_processor.cc
-index ce08d19bd..431ab8790 100644
+index ce08d19bd..5e2e19a4c 100644
 --- a/src/xenia/gpu/command_processor.cc
 +++ b/src/xenia/gpu/command_processor.cc
 @@ -9,6 +9,15 @@
@@ -3680,7 +3680,7 @@ index ce08d19bd..431ab8790 100644
  #include "xenia/gpu/xenos.h"
  #include "xenia/kernel/kernel_state.h"
  #include "xenia/kernel/user_module.h"
-@@ -32,6 +42,519 @@
+@@ -32,6 +42,524 @@
  namespace xe {
  namespace gpu {
  
@@ -3765,7 +3765,7 @@ index ce08d19bd..431ab8790 100644
 +
 +uint64_t scc_border_ps_hash = 0xA4A965C189287B99ull;
 +void (*scc_shape_log_hook)(uint32_t, bool, uint32_t, uint32_t) = nullptr;
-+uint64_t scc_glow_ps_hash = 0, scc_hud_ps_hash = 0;
++uint64_t scc_glow_ps_hash = 0, scc_blur_ps_hash = 0, scc_hud_ps_hash = 0;
 +std::atomic<bool> scc_hide_borders{false};
 +
 +namespace {
@@ -3786,8 +3786,11 @@ index ce08d19bd..431ab8790 100644
 +  uint64_t hash = pixel_shader ? pixel_shader->ucode_data_hash() : 0;
 +  // At the start of a round, at a K.O. and so on SoulCalibur finishes the picture
 +  // with another effect than usual. The first piece of the HUD after the glow's
-+  // last step is as good a sign that the picture is done.
-+  if (scc_glow_ps_hash && hash == scc_glow_ps_hash) scc_glow_frame = swap_count;
++  // last step is as good a sign that the picture is done. Arenas with heat haze
++  // (IV's volcano) have another last step, but the same blur before it.
++  if (hash && (hash == scc_glow_ps_hash || hash == scc_blur_ps_hash)) {
++    scc_glow_frame = swap_count;
++  }
 +  const bool scc_hud_begins =
 +      scc_hud_ps_hash && hash == scc_hud_ps_hash &&
 +      scc_glow_frame == swap_count && scc_composite_frame != swap_count;
@@ -3839,7 +3842,9 @@ index ce08d19bd..431ab8790 100644
 +  if (scc_shape_draws) {
 +    static bool scc_was = true;
 +    const bool is = scc_composite_frame == swap_count;
-+    if (is != scc_was &&
++    // Now and then too while nothing changes (SCC_SHAPE_DRAWS).
++    static uint32_t scc_without = 0;
++    if ((is != scc_was || !(++scc_without % 240)) &&
 +        scc_display_aspect_x.load(std::memory_order_relaxed) > 1920) {
 +      std::string text;
 +      const size_t from =
@@ -4200,7 +4205,7 @@ index ce08d19bd..431ab8790 100644
  using namespace xe::gpu::xenos;
  
  CommandProcessor::CommandProcessor(GraphicsSystem* graphics_system,
-@@ -244,6 +767,7 @@ void CommandProcessor::WorkerThreadMain() {
+@@ -244,6 +772,7 @@ void CommandProcessor::WorkerThreadMain() {
        xe::store_and_swap<uint32_t>(
            memory_->TranslatePhysical(read_ptr_writeback_ptr_), read_ptr_index_);
      }
@@ -4208,7 +4213,7 @@ index ce08d19bd..431ab8790 100644
  
      // FIXME: We're supposed to process the WAIT_UNTIL register at this point,
      // but no games seem to actually use it.
-@@ -349,6 +873,7 @@ void CommandProcessor::WriteRegister(uint32_t index, uint32_t value) {
+@@ -349,6 +878,7 @@ void CommandProcessor::WriteRegister(uint32_t index, uint32_t value) {
        uint32_t scratch_addr = regs.values[XE_GPU_REG_SCRATCH_ADDR];
        uint32_t mem_addr = scratch_addr + (scratch_reg * 4);
        xe::store_and_swap<uint32_t>(memory_->TranslatePhysical(mem_addr), value);
@@ -4216,7 +4221,7 @@ index ce08d19bd..431ab8790 100644
      }
    } else {
      switch (index) {
-@@ -633,6 +1158,26 @@ bool CommandProcessor::ExecutePacket(RingBuffer* reader) {
+@@ -633,6 +1163,26 @@ bool CommandProcessor::ExecutePacket(RingBuffer* reader) {
    }
  }
  
@@ -4243,7 +4248,7 @@ index ce08d19bd..431ab8790 100644
  bool CommandProcessor::ExecutePacketType0(RingBuffer* reader, uint32_t packet) {
    // Type-0 packet.
    // Write count registers in sequence to the registers starting at
-@@ -650,6 +1195,13 @@ bool CommandProcessor::ExecutePacketType0(RingBuffer* reader, uint32_t packet) {
+@@ -650,6 +1200,13 @@ bool CommandProcessor::ExecutePacketType0(RingBuffer* reader, uint32_t packet) {
  
    uint32_t base_index = (packet & 0x7FFF);
    uint32_t write_one_reg = (packet >> 15) & 0x1;
@@ -4257,7 +4262,7 @@ index ce08d19bd..431ab8790 100644
    for (uint32_t m = 0; m < count; m++) {
      uint32_t reg_data = reader->ReadAndSwap<uint32_t>();
      uint32_t target_index = write_one_reg ? base_index : base_index + m;
-@@ -743,21 +1295,26 @@ bool CommandProcessor::ExecutePacketType3(RingBuffer* reader, uint32_t packet) {
+@@ -743,21 +1300,26 @@ bool CommandProcessor::ExecutePacketType3(RingBuffer* reader, uint32_t packet) {
        break;
      case PM4_MEM_WRITE:
        result = ExecutePacketType3_MEM_WRITE(reader, packet, count);
@@ -4284,7 +4289,7 @@ index ce08d19bd..431ab8790 100644
        break;
      case PM4_DRAW_INDX:
        result = ExecutePacketType3_DRAW_INDX(reader, packet, count);
-@@ -932,11 +1489,49 @@ bool CommandProcessor::ExecutePacketType3_XE_SWAP(RingBuffer* reader,
+@@ -932,11 +1494,49 @@ bool CommandProcessor::ExecutePacketType3_XE_SWAP(RingBuffer* reader,
    uint32_t frontbuffer_ptr = reader->ReadAndSwap<uint32_t>();
    uint32_t frontbuffer_width = reader->ReadAndSwap<uint32_t>();
    uint32_t frontbuffer_height = reader->ReadAndSwap<uint32_t>();
@@ -4335,7 +4340,7 @@ index ce08d19bd..431ab8790 100644
    return true;
  }
  
-@@ -974,7 +1569,24 @@ bool CommandProcessor::ExecutePacketType3_WAIT_REG_MEM(RingBuffer* reader,
+@@ -974,7 +1574,24 @@ bool CommandProcessor::ExecutePacketType3_WAIT_REG_MEM(RingBuffer* reader,
                  : register_file_->values[poll_reg_addr];
  
    bool matched = false;
@@ -4360,7 +4365,7 @@ index ce08d19bd..431ab8790 100644
      uint32_t value = value_ref;
      if (is_memory) {
        trace_writer_.WriteMemoryRead(CpuToGpu(poll_reg_addr & ~uint32_t(0x3)),
-@@ -1013,16 +1625,41 @@ bool CommandProcessor::ExecutePacketType3_WAIT_REG_MEM(RingBuffer* reader,
+@@ -1013,16 +1630,41 @@ bool CommandProcessor::ExecutePacketType3_WAIT_REG_MEM(RingBuffer* reader,
          matched = true;
          break;
      }
@@ -4402,7 +4407,7 @@ index ce08d19bd..431ab8790 100644
          xe::threading::SyncMemory();
          ReturnFromWait();
  
-@@ -1035,6 +1672,17 @@ bool CommandProcessor::ExecutePacketType3_WAIT_REG_MEM(RingBuffer* reader,
+@@ -1035,6 +1677,17 @@ bool CommandProcessor::ExecutePacketType3_WAIT_REG_MEM(RingBuffer* reader,
        }
      }
    } while (!matched);
@@ -4420,7 +4425,7 @@ index ce08d19bd..431ab8790 100644
  
    return true;
  }
-@@ -1271,7 +1919,27 @@ bool CommandProcessor::ExecutePacketType3_EVENT_WRITE_ZPD(RingBuffer* reader,
+@@ -1271,7 +1924,27 @@ bool CommandProcessor::ExecutePacketType3_EVENT_WRITE_ZPD(RingBuffer* reader,
      // Older versions of D3D also checks for ZFail (4D5307D5).
      bool is_end_via_z_fail = pSampleCounts->ZFail_A == kQueryFinished &&
                               pSampleCounts->ZFail_B == kQueryFinished;
@@ -4448,7 +4453,7 @@ index ce08d19bd..431ab8790 100644
      if (is_end_via_z_pass || is_end_via_z_fail) {
        pSampleCounts->ZPass_A = fake_sample_count;
        pSampleCounts->Total_A = fake_sample_count;
-@@ -1377,11 +2045,60 @@ bool CommandProcessor::ExecutePacketType3Draw(RingBuffer* reader,
+@@ -1377,11 +2050,60 @@ bool CommandProcessor::ExecutePacketType3Draw(RingBuffer* reader,
        // shader has memexport.
        // TODO(Triang3l || JoelLinn): Handle this properly in the render
        // backends.
@@ -4509,7 +4514,7 @@ index ce08d19bd..431ab8790 100644
        if (!draw_succeeded) {
          XELOGE("{}({}, {}, {}): Failed in backend", opcode_name,
                 vgt_draw_initiator.num_indices,
-@@ -1455,10 +2172,14 @@ bool CommandProcessor::ExecutePacketType3_SET_CONSTANT(RingBuffer* reader,
+@@ -1455,10 +2177,14 @@ bool CommandProcessor::ExecutePacketType3_SET_CONSTANT(RingBuffer* reader,
        reader->AdvanceRead((count - 1) * sizeof(uint32_t));
        return true;
    }
@@ -4524,7 +4529,7 @@ index ce08d19bd..431ab8790 100644
    return true;
  }
  
-@@ -1467,10 +2188,14 @@ bool CommandProcessor::ExecutePacketType3_SET_CONSTANT2(RingBuffer* reader,
+@@ -1467,10 +2193,14 @@ bool CommandProcessor::ExecutePacketType3_SET_CONSTANT2(RingBuffer* reader,
                                                          uint32_t count) {
    uint32_t offset_type = reader->ReadAndSwap<uint32_t>();
    uint32_t index = offset_type & 0xFFFF;
@@ -4539,7 +4544,7 @@ index ce08d19bd..431ab8790 100644
    return true;
  }
  
-@@ -1506,11 +2231,20 @@ bool CommandProcessor::ExecutePacketType3_LOAD_ALU_CONSTANT(RingBuffer* reader,
+@@ -1506,11 +2236,20 @@ bool CommandProcessor::ExecutePacketType3_LOAD_ALU_CONSTANT(RingBuffer* reader,
        return true;
    }
    trace_writer_.WriteMemoryRead(CpuToGpu(address), size_dwords * 4);
@@ -4560,7 +4565,7 @@ index ce08d19bd..431ab8790 100644
    return true;
  }
  
-@@ -1518,10 +2252,14 @@ bool CommandProcessor::ExecutePacketType3_SET_SHADER_CONSTANTS(
+@@ -1518,10 +2257,14 @@ bool CommandProcessor::ExecutePacketType3_SET_SHADER_CONSTANTS(
      RingBuffer* reader, uint32_t packet, uint32_t count) {
    uint32_t offset_type = reader->ReadAndSwap<uint32_t>();
    uint32_t index = offset_type & 0xFFFF;
@@ -4576,7 +4581,7 @@ index ce08d19bd..431ab8790 100644
  }
  
 diff --git a/src/xenia/gpu/command_processor.h b/src/xenia/gpu/command_processor.h
-index ffc8eeffa..59f28b6b0 100644
+index ffc8eeffa..43fcb3af7 100644
 --- a/src/xenia/gpu/command_processor.h
 +++ b/src/xenia/gpu/command_processor.h
 @@ -10,6 +10,7 @@
@@ -4695,7 +4700,7 @@ index ffc8eeffa..59f28b6b0 100644
 +// The shape to show the frame in that ends with this swap.
 +void FrFrameShape(uint32_t swap_count, uint32_t& x, uint32_t& y);
 +// The glow's last step and the HUD's own pixel shader (0: not used).
-+extern uint64_t scc_glow_ps_hash, scc_hud_ps_hash;
++extern uint64_t scc_glow_ps_hash, scc_blur_ps_hash, scc_hud_ps_hash;
 +extern void (*scc_shape_log_hook)(uint32_t swap, bool composed, uint32_t frame_x,
 +                                  uint32_t wanted_x);
 +// WET: the screen-edge frame (vignette / cinematic borders): solid rectangles
