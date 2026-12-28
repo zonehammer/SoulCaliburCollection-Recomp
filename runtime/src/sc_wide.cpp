@@ -25,11 +25,10 @@
 namespace
 {
     constexpr uint32_t kShape = 32, kView = 944;
-    // The object that runs a fight in IV, and a value V has from the fight's opening to
-    // its end: 0 in all menus and story pictures. (The fighters' health stays set after a
+    // Values the games have from a fight's opening to its end, whoever is fighting: 0 in all menus and story pictures. (The fighters' health stays set after a
     // fight, and the menus' own 3D background uses the same cameras.)
 #if GAME_SC4
-    constexpr uint32_t kFight = 0x829EB514;
+    constexpr uint32_t kFight = 0x829EB4D8;
 #else
     constexpr uint32_t kFight = 0x82939988;
 #endif

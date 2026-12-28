@@ -3222,6 +3222,8 @@ namespace
         int limit = env ? 1 << 30 : 24;
         std::error_code ec;
         std::filesystem::create_directories(dir, ec);
+        if (const char* from = std::getenv("SCC_DUMP_FROM"))   // seconds to wait first
+            std::this_thread::sleep_for(std::chrono::milliseconds(int(std::atof(from) * 1000)));
         for (int n = 0; n < limit; n++)
         {
             std::this_thread::sleep_for(std::chrono::milliseconds(interval));
@@ -3403,6 +3405,13 @@ namespace scc::renderer
             };
 #if GAME_SC
         // The pass that finishes the 3D picture: everything drawn after it is the HUD.
+        xe::gpu::scc_shape_log_hook = [](uint32_t swap, bool composed, uint32_t shown, uint32_t wanted) {
+            char text[128];
+            std::snprintf(text, sizeof(text), "Shape: frame %u %s, settled %u, wanted %u", swap, composed ? "composed" : "not composed", shown, wanted);
+            scc::renderer_host::Log(text);
+        };
+        xe::gpu::scc_glow_ps_hash = GAME_SC4 ? 0xBE907F5ECB693EBDull : 0x5416158F189F89BDull;
+        xe::gpu::scc_hud_ps_hash = GAME_SC4 ? 0xEC9B52789DD888F2ull : 0x7ABDFEFBCADB4BF9ull;
         xe::gpu::scc_grain_ps_hash = GAME_SC4 ? 0x30FE28F03CDE4807ull : 0x533C56023E787E53ull;
         xe::gpu::scc_border_ps_hash = 0;
 #endif

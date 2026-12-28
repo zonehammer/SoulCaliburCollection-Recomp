@@ -19,6 +19,7 @@
 #include "apu/apu.h"
 #include "gpu/renderer.h"
 #include "../memory.h"
+#include "os.h"
 
 #include <bitset>
 #include <cstdlib>
@@ -213,11 +214,40 @@ namespace scc
             kContextCount, s_arrayGuest, phys);
     }
 
+    // SCC_XMA_CSV=<file>: every register write and mixing callback with its time and thread (tests).
+    void XmaCsv(const char* what, uint32_t a, uint32_t b)
+    {
+        static std::FILE* const file = [] {
+            const char* p = std::getenv("SCC_XMA_CSV");
+            return p ? std::fopen(p, "w") : nullptr;
+        }();
+        if (file)
+            std::fprintf(file, "%llu,%u,%s,%u,%08X\n", (unsigned long long)(os::MonotonicNs() / 1000), os::CurrentHostThreadId(), what, a, b);
+    }
+
     bool XmaMmioWrite(uint32_t address, uint32_t value)
     {
         if ((address & 0xFFFF0000) != kApuBase)
             return false;
         uint32_t reg = (address & 0xFFFF) / 4;
+        static const bool csv = std::getenv("SCC_XMA_CSV") != nullptr;
+        if (csv)
+        {
+            const uint32_t base = reg >= kRegClear0 ? kRegClear0 : reg >= kRegLock0 ? kRegLock0 : kRegKick0;
+            for (uint32_t i = 0; i < 32; i++)
+                if (value >> i & 1)
+                {
+                    Context c;
+                    const uint32_t id = (reg - base) * 32 + i;
+                    if (id >= kContextCount)
+                        continue;
+                    c.Load(ContextGuest(id));
+                    XmaCsv(base == kRegKick0 ? "kick" : base == kRegLock0 ? "lock" : "clear", id, c.w[0]);
+                    XmaCsv("w1", id, c.w[1]);
+                    XmaCsv("w4", id, c.w[4]);
+                    XmaCsv("w9", id, c.w[9]);
+                }
+        }
         std::lock_guard lock(s_lock);
         auto forEach = [&](uint32_t first, auto fn) {
             uint32_t baseId = (reg - first) * 32;

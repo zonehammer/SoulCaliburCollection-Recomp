@@ -10,11 +10,13 @@ fixed 60 FPS: a fight moves one step per picture, so there is no frame rate opti
 | Entry, image size | 823C2108, 0x11E0000 | 824BECE0, 0x16A0000 |
 | Text lookup (`sc_text.cpp`) | sub_822C7130 | sub_82337478 |
 | Camera projection (`sc_wide.cpp`) | sub_82373400 | sub_82490530 |
-| A fight is on (0 in menus, story pictures, loading) | pointer at 829EB514 | word at 82939988 |
+| A fight is on (0 in menus, story pictures, loading) | word at 829EB4D8 (829EB514 is set with some fighters only) | word at 82939988 |
 | Player 1's health, float, 240 = full (`sc_cheats.cpp`) | 82C5289C | 82958F5C |
 | Player 2's, further on | +0x5A9D0 | +0x5DB10 |
 | Round clock | 82C34670 | 82935A1C |
 | Final picture pass, pixel shader | 30FE28F03CDE4807 (glow is its texture 2) | 533C56023E787E53 |
+| Glow's last step, then the HUD's shader | BE907F5ECB693EBD, EC9B52789DD888F2 | 5416158F189F89BD, 7ABDFEFBCADB4BF9 |
+| Photo of a created character | 128x192 | 192x256 |
 | Glow added in | the same pass | 366EFFCFACA640A9, texture 0 |
 
 `runtime/src/game.h` has the macros: `GAME_SC` for both, `GAME_SC4` / `GAME_SC5` for one. A hook must be inside its own game's
@@ -35,6 +37,14 @@ What each file does
   too bright.
 
 Causes worth knowing
+- Health bars stretched in ultrawide at the start of a round and at a K.O.: the picture is finished by another shader there, so the
+  HUD wasn't recognised. The first HUD piece after the glow's last step now counts too, and a frame's shape is settled once, with
+  its HUD (`FrIsBorderDraw`, `FrFrameShape`). `SCC_SHAPE_LOG=1` and `SCC_SHAPE_DRAWS=1` show it.
+- Crackling in V: CRI decodes the music itself every 17 ms, only just ahead. The output took frames in bursts and it ran dry about
+  twice a second. The mixing is now called evenly, steered by the output's queue (`AudioThreadMain` in `kernel/misc.cpp`).
+  `SCC_AUDIO_BURSTS=1` is the old way; `SCC_AUDIO_DUMP=<file>` records the mix, `SCC_XMA_CSV=<file>` the times.
+- Black photos of created characters in both games: drawn by the GPU and read by the game. Only pictures of that size and format are
+  handed back (`scc_photo` in the Xenia patch). Photos saved before the fix stay black until they are taken again.
 - Reconfiguring CMake puts the Xenia patch back: regenerate `patches/xenia-scc.patch` right after any edit there.
 - After a new hook, add it to `ci/stub_ppc` (configure a second build folder with `-DSCC_CI_STUB=ON` to check).
 - The health values stay as they were after a fight, so they can't tell whether one is on.

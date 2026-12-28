@@ -135,6 +135,8 @@ namespace
         SetThreadName(0xFFFFFFFF, "Audio driver (host)");
         s_audioThreadId = os::CurrentHostThreadId();
         constexpr uint64_t kFrameNs = 256ull * 1000000000ull / 48000ull;
+        int s_room[kMaxAudioClients] = {};
+        float s_level[kMaxAudioClients] = { 6, 6, 6, 6, 6, 6, 6, 6 };
         for (;;)
         {
             bool called = false;
@@ -158,7 +160,30 @@ namespace
                 uint64_t now = os::MonotonicNs();
                 bool due;
                 if (c.output)
-                    due = apu::WaitForFrameSlot(c.output, 0);
+                {
+                    // The sound card takes its sound in 10 ms helpings, so the room for new frames
+                    // comes in bursts. Asked for two or three at once, SoulCalibur V's own music
+                    // buffer (refilled every 17 ms) ran dry in the middle of one, about twice a
+                    // second: a crackle. So the game is asked evenly, as on the console, and the
+                    // pace is steered gently to keep the output's queue about two thirds full.
+                    // SCC_AUDIO_BURSTS=1: as soon as there is room (diagnostics).
+                    static const bool bursts = std::getenv("SCC_AUDIO_BURSTS") != nullptr;
+                    int& room = s_room[i];              // frames the output can take now, of 16
+                    while (room < 64 && apu::WaitForFrameSlot(c.output, 0))
+                        room++;
+                    constexpr int kRoom = 6;
+                    if (!c.next || (now > c.next && now - c.next > 8 * kFrameNs))
+                        c.next = now;                   // the start, or a hitch
+                    due = room > 0 && (bursts || now >= c.next);
+                    if (due)
+                    {
+                        // Up to 1.5% faster or slower; well behind (a hitch): twice as fast.
+                        s_level[i] += (room - s_level[i]) * 0.02f;
+                        const float off = std::clamp((s_level[i] - kRoom) * 0.004f, -0.015f, 0.015f);
+                        c.next += room > kRoom + 5 ? kFrameNs / 2 : uint64_t(double(kFrameNs) * (1.0 - off));
+                        room--;
+                    }
+                }
                 else
                 {
                     if (!c.next)
@@ -191,7 +216,10 @@ namespace
                         continue;
                     ctx.r3.u64 = c.argPtr;
                     const uint64_t start = os::MonotonicNs();
+                    static uint32_t s_calls = 0;
+                    XmaCsv("mix", i, s_calls);
                     CallGuest(ctx, c.callback);
+                    XmaCsv("mixed", i, s_calls++);
                     // The output holds 85 ms: a longer gap is one you hear.
                     static uint64_t s_last = 0;
                     static uint32_t s_gaps = 0;

@@ -298,6 +298,21 @@ GUEST_IMPORT(XamInputGetState)
     }
 #endif
 #if GAME_SC
+    // SCC_WATCH=<hex address>,... (tests): these words of the game's memory, logged when they change.
+    static const char* s_watch = std::getenv("SCC_WATCH");
+    if (s_watch && user == 0)
+    {
+        static std::vector<std::pair<uint32_t, uint32_t>> s_words = [] {
+            std::vector<std::pair<uint32_t, uint32_t>> out;
+            for (const char* c = s_watch; *c; c += *c == ',')
+                out.push_back({ uint32_t(std::strtoul(c, const_cast<char**>(&c), 16)), 0xDEADBEEF });
+            return out;
+        }();
+        static int s_lines = 0;
+        for (auto& [at, was] : s_words)
+            if (const uint32_t now = Ld32(at); now != was && s_lines < 3000)
+                Log("Watch: %08X = %08X", at, now), was = now, s_lines++;
+    }
     if (user == 0)
         scc::CheatsPoll();
 #endif
