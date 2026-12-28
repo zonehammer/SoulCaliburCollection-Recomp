@@ -879,8 +879,12 @@ namespace scc
             // The same controller seen twice (e.g. an 8BitDo's XInput and HID
             // sides): every press matches one on an earlier controller. Such
             // a mirror is left out, or each press would count twice.
-            uint16_t pressBits = 0, pendingBits = 0;
-            uint64_t pressAt = 0, pendingAt = 0;
+            // Two people often press the same button together, so a mirror has to press and let
+            // go within a few milliseconds, five times running, and it is one no longer once
+            // one of the two is used while the other rests.
+            struct Tap { uint16_t bits = 0; uint64_t from = 0, to = 0; };
+            Tap down, tap, pending;    // being pressed, the last one, and one still to be compared
+            uint64_t aloneSince = 0;
             int matches = 0;
             bool mirror = false;
         };
@@ -912,9 +916,70 @@ namespace scc
         int16_t InvertAxis(int16_t v) { return v == -32768 ? 32767 : int16_t(-v); }
         uint8_t TriggerByte(int16_t v) { return uint8_t(v <= 0 ? 0 : (int32_t(v) * 255 + 16383) / 32767); }
 
+        // SCC_PADS=<pad 1>|<pad 2> (tests): two controllers of SDL's own making in place of the real
+        // ones, read like any other. Each: A@40,B@41.250:0.3 = button @ seconds after launch : how long.
+        struct TestPress { uint16_t bits; double at, end; };
+        std::vector<TestPress> s_testPads[2];
+        bool TestPads()
+        {
+            static const bool on = std::getenv("SCC_PADS") != nullptr;
+            return on;
+        }
+
+        void StartTestPads()
+        {
+            std::stringstream pads(std::getenv("SCC_PADS"));
+            std::string pad, one;
+            for (int i = 0; i < 2 && std::getline(pads, pad, '|'); i++)
+            {
+                std::stringstream in(pad);
+                while (std::getline(in, one, ','))
+                    if (const size_t at = one.find('@'); at != std::string::npos)
+                    {
+                        uint8_t lt, rt;
+                        const size_t len = one.find(':', at);
+                        const double t = std::atof(one.c_str() + at + 1);
+                        s_testPads[i].push_back({ BindingBits(one.substr(0, at), lt, rt), t,
+                                                  t + (len == std::string::npos ? 0.1 : std::atof(one.c_str() + len + 1)) });
+                    }
+                if (i == 0 || options::PlayerTwo() == 1)
+                    SDL_JoystickAttachVirtual(SDL_JOYSTICK_TYPE_GAMECONTROLLER, SDL_CONTROLLER_AXIS_MAX, SDL_CONTROLLER_BUTTON_MAX, 0);
+            }
+        }
+
+        uint16_t TestBits(int i)
+        {
+            const double t = std::chrono::duration<double>(std::chrono::steady_clock::now() - s_start).count();
+            uint16_t bits = 0;
+            for (auto& p : s_testPads[i])
+                if (t >= p.at && t < p.end)
+                    bits |= p.bits;
+            return bits;
+        }
+
+        void MoveTestPad(int i, SDL_GameController* c)
+        {
+            static constexpr struct { SDL_GameControllerButton b; uint16_t bit; } kMap[] = {
+                { SDL_CONTROLLER_BUTTON_DPAD_UP, kUp }, { SDL_CONTROLLER_BUTTON_DPAD_DOWN, kDown },
+                { SDL_CONTROLLER_BUTTON_DPAD_LEFT, kLeft }, { SDL_CONTROLLER_BUTTON_DPAD_RIGHT, kRight },
+                { SDL_CONTROLLER_BUTTON_START, kStart }, { SDL_CONTROLLER_BUTTON_BACK, kBack },
+                { SDL_CONTROLLER_BUTTON_LEFTSHOULDER, kLB }, { SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, kRB },
+                { SDL_CONTROLLER_BUTTON_A, kA }, { SDL_CONTROLLER_BUTTON_B, kB },
+                { SDL_CONTROLLER_BUTTON_X, kX }, { SDL_CONTROLLER_BUTTON_Y, kY },
+            };
+            const uint16_t bits = TestBits(i);
+            SDL_Joystick* j = SDL_GameControllerGetJoystick(c);
+            for (auto& m : kMap)
+                SDL_JoystickSetVirtualButton(j, m.b, (bits & m.bit) != 0);
+            SDL_JoystickSetVirtualAxis(j, SDL_CONTROLLER_AXIS_TRIGGERLEFT, -32768);
+            SDL_JoystickSetVirtualAxis(j, SDL_CONTROLLER_AXIS_TRIGGERRIGHT, -32768);
+        }
+
         void SdlOpen(int deviceIndex)
         {
             if (!SDL_IsGameController(deviceIndex))
+                return;
+            if (TestPads() && !SDL_JoystickIsVirtual(deviceIndex))
                 return;
             SDL_JoystickID id = SDL_JoystickGetDeviceInstanceID(deviceIndex);
             std::lock_guard lock(s_sdlLock);
@@ -978,8 +1043,17 @@ namespace scc
             SDL_GetVersion(&v);
             Log("Input: SDL %d.%d.%d controllers", v.major, v.minor, v.patch);
             s_sdlState = 2;
+            if (TestPads())
+                StartTestPads();
             for (;;)
             {
+                if (TestPads())
+                {
+                    std::lock_guard lock(s_sdlLock);
+                    for (int i = 0; i < 2; i++)
+                        if (s_sdl[i].pad)
+                            MoveTestPad(i, s_sdl[i].pad);
+                }
                 // Messages for SDL's hidden windows created on this thread.
                 MSG msg;
                 while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE))
@@ -1015,15 +1089,19 @@ namespace scc
                             st.rightTrigger != slot.state.rightTrigger || st.lx != slot.state.lx ||
                             st.ly != slot.state.ly || st.rx != slot.state.rx || st.ry != slot.state.ry)
                             st.packet++;
-                        if (uint16_t pressed = st.buttons & ~slot.state.buttons)
+                        if (st.buttons)
                         {
-                            slot.pressBits = pressed;
-                            slot.pressAt = now;
-                            if (!slot.mirror && !slot.pendingBits)
-                            {
-                                slot.pendingBits = pressed;
-                                slot.pendingAt = now;
-                            }
+                            if (!slot.down.bits)
+                                slot.down.from = now;
+                            slot.down.bits |= st.buttons;
+                        }
+                        else if (slot.down.bits)
+                        {
+                            slot.down.to = now;
+                            slot.tap = slot.down;
+                            if (!slot.pending.bits)
+                                slot.pending = slot.down;
+                            slot.down = {};
                         }
                         slot.state = st;
                         // Rumble: send changes at once, and refresh a running one before
@@ -1040,23 +1118,43 @@ namespace scc
                             slot.sentAt = now;
                         }
                     }
-                    // A press is checked 80 ms later against presses on earlier controllers.
+                    // A press is compared 60 ms after it ends with the last one on earlier controllers.
+                    auto close = [](uint64_t a, uint64_t b) { return (a > b ? a - b : b - a) <= 24; };
+                    auto level = [](const HostPadState& p) {   // 0 at rest, 2 clearly in use
+                        const int stick = std::max({ std::abs(int(p.lx)), std::abs(int(p.ly)), std::abs(int(p.rx)), std::abs(int(p.ry)) });
+                        const int trigger = std::max(p.leftTrigger, p.rightTrigger);
+                        return p.buttons || stick > 22000 || trigger > 128 ? 2 : stick > 9000 || trigger > 30 ? 1 : 0;
+                    };
                     for (int j = 1; j < 4; j++)
                     {
                         SdlSlot& slot = s_sdl[j];
-                        if (!slot.pad || !slot.pendingBits || now - slot.pendingAt < 80)
+                        if (!slot.pad)
                             continue;
-                        int twin = -1;
+                        int twin = -1, same = -1;
                         for (int i = 0; i < j; i++)
                         {
                             const SdlSlot& o = s_sdl[i];
-                            uint64_t d = o.pressAt > slot.pendingAt ? o.pressAt - slot.pendingAt : slot.pendingAt - o.pressAt;
-                            if (o.pad && !o.mirror && (o.pressBits & slot.pendingBits) && d <= 80)
+                            if (!o.pad || o.mirror)
+                                continue;
+                            if (std::abs(level(o.state) - level(slot.state)) < 2)
+                                same = i;
+                            if ((o.tap.bits & slot.pending.bits) && close(o.tap.from, slot.pending.from) && close(o.tap.to, slot.pending.to))
                                 twin = i;
                         }
-                        slot.pendingBits = 0;
+                        if (same >= 0)
+                            slot.aloneSince = now;
+                        else if (now - slot.aloneSince > 150)
+                        {
+                            slot.matches = 0;
+                            if (slot.mirror)
+                                Log("Input: controller %d (%s) is a controller of its own after all", j + 1, slot.name.c_str());
+                            slot.mirror = false;
+                        }
+                        if (!slot.pending.bits || now - slot.pending.to < 60)
+                            continue;
+                        slot.pending = {};
                         slot.matches = twin >= 0 ? slot.matches + 1 : 0;
-                        if (slot.matches >= 3)
+                        if (slot.matches >= 5 && !slot.mirror)
                         {
                             slot.mirror = true;
                             Log("Input: controller %d (%s) repeats every press of controller %d - the same controller "
@@ -1298,6 +1396,15 @@ namespace scc
         return on;
     }
 
+    static bool TwoPlayers()
+    {
+#if GAME_SC
+        return options::PlayerTwo() == 1;
+#else
+        return false;
+#endif
+    }
+
     // The controller last pressed or moved (0-3); 0 until another one is used.
     static uint32_t ActivePad()
     {
@@ -1320,7 +1427,8 @@ namespace scc
                 if (s_seen[i] && pk != s_lastPacket[i] && i != s_active)
                 {
                     s_active = i;
-                    Log("Input: controller %u (%s) is now player 1", i + 1, slot.name.c_str());
+                    if (!TwoPlayers())   // (with two, SplitPads says who is who)
+                        Log("Input: controller %u (%s) is now player 1", i + 1, slot.name.c_str());
                 }
                 s_lastPacket[i] = pk;
                 s_seen[i] = true;
@@ -1351,7 +1459,8 @@ namespace scc
             {
                 s_active = i;
                 activeThere = true;
-                Log("Input: controller %u is now player 1", i + 1);
+                if (!TwoPlayers())
+                    Log("Input: controller %u is now player 1", i + 1);
             }
             s_lastPacket[i] = st.dwPacketNumber;
             s_seen[i] = true;
@@ -1441,6 +1550,20 @@ namespace scc
     }
 #endif
 
+    // Is controller `i` only another one's repeat?
+    static bool PadRepeats(uint32_t i)
+    {
+#if SCC_HAVE_SDL
+        if (SdlReady())
+        {
+            std::lock_guard lock(s_sdlLock);
+            return i < 4 && s_sdl[i].pad && s_sdl[i].mirror;
+        }
+#endif
+        (void)i;
+        return false;
+    }
+
     // The controllers of players 1 and 2; false: no player 2 (split screen off, or nothing to play it with).
     static bool SplitPads(uint32_t& one, uint32_t& two)
     {
@@ -1496,7 +1619,7 @@ namespace scc
         const uint32_t active = ActivePad();
         uint16_t buttons = 0;
         const auto now = clock::now();
-        if (mode != 1)
+        if (mode != 1 || (s_one < 4 && PadRepeats(s_one)))   // (the same controller seen twice: its first self is player 1)
             s_one = 4;
         else if (s_one < 4 && PadThere(s_one, buttons))
             s_there = now;
@@ -1620,7 +1743,7 @@ namespace scc
 #endif
         (void)connected;   // player 1 is always there (keyboard / mouse)
         // A scripted run (SCC_AUTOPRESS) hears no real controller, so it goes the same way each time.
-        if (!Auto().steps.empty())
+        if (!Auto().steps.empty() && !TestPads())
         {
             out.buttons = 0;
             out.leftTrigger = out.rightTrigger = 0;
@@ -1723,6 +1846,9 @@ namespace scc
             int16_t lx = 0, ly = 0, rx = 0, ry = 0;
             uint16_t keys = KeyboardButtons(lt, rt, lx, ly, rx, ry);
 #if GAME_SC
+            // SCC_PADS with player 2 on the keyboard (tests): the second list is keys instead.
+            if (s_keyboardIsTwo && TestPads())
+                keys |= TestBits(1);
             if (s_keyboardIsTwo)   // (F1 and the other keys of ours still work)
             {
                 std::lock_guard lock(s_keysLock);

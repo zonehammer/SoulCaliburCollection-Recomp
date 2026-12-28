@@ -28,6 +28,9 @@ What each file does
 - `sc_side.cpp`: IV's side select shows each player's device. Pictures: `launcher/art_side`, `tools/make_device_art.py`.
 - `sc_cheats.cpp`: no damage, one-hit K.O., stopped clock.
 - `input.cpp`, `SplitPads`: who is player 2.
+- `input.cpp`, `SdlThread`: some tools show one controller twice, and the repeat is left out. Two people pressing the same button
+  together must not count as that: a repeat presses and lets go within 24 ms, five times running, and stops being one as soon as
+  one of the two is used while the other rests.
 - IV reads its exposure back from a tiny picture the GPU writes; without the small readback in the Xenia patch every arena is far
   too bright.
 
@@ -47,9 +50,10 @@ Launcher and F1 menu
 - The same look is written twice: `launcher/menu_ui.h` (GDI+) and `runtime/src/gpu/xenia_bridge.cpp` (ImGui).
 - `SCCLauncher.exe --snapshot <file.png> <section> <row>` pictures a page.
 
-Tests: `SCC_AUTOPRESS` with `SCC_AUTOPRESS_DELAY`, `SCC_P2_PRESS` for player 2; `SCC_TEST_VOLUME=5` plays quietly (percent);
+Tests: `SCC_AUTOPRESS` with `SCC_AUTOPRESS_DELAY`, `SCC_P2_PRESS` for player 2; `SCC_PADS=<pad 1>|<pad 2>` for two virtual controllers
+that take the real ones' path (with `player_two = 2` the second is the keyboard); `SCC_PAD_LOG=1` logs what the game gets; `SCC_TEST_VOLUME=5` plays quietly (percent);
 `SCC_DUMP_FRAMES`; `SCC_SIDE_DEVICES=<p1><p2>`; `SCC_TEXT_LIST`. Off switches: `SCC_NO_SIDE_PICTURES=1`, `SCC_NO_TEXT_PATCH=1`.
 
 Not checked: story modes and the other modes from start to finish, arenas in ultrawide beyond one a game (scenery may pop in at the
-sides), 32:9 and a real ultrawide monitor, two real controllers at once, the keyboard as player 2 in a fight, V's one-hit K.O. to the
+sides), 32:9 and a real ultrawide monitor, two real controllers at once, a real keyboard as player 2 in a fight, V's one-hit K.O. to the
 end of a round, DLC, sound by ear, handhelds, Linux.

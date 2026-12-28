@@ -42,12 +42,25 @@ def fetch_sdl():
         f.write(SDL_TAG + "\n")
 
 
+def finish_interrupted(folder):
+    """A download cut off half way leaves a library with only its .git, which git then calls up to
+    date for ever: get its files. Nothing is touched where there are any."""
+    if os.path.isdir(folder) and os.listdir(folder) == [".git"]:
+        run(["git", "reset", "--hard"], cwd=folder)
+
+
 def main():
+    xenia = os.path.join(REPO, "thirdparty", "xenia")
+    recomp = os.path.join(REPO, "thirdparty", "XenonRecomp")
+    for folder in [recomp, xenia] + [os.path.join(xenia, d) for d in XENIA_DEPS] + \
+                  [os.path.join(recomp, "thirdparty", d) for d in
+                   (os.listdir(os.path.join(recomp, "thirdparty")) if os.path.isdir(os.path.join(recomp, "thirdparty")) else [])]:
+        finish_interrupted(folder)
     fetch_sdl()   # SDL 2.30 for controllers (the DualSense Edge)
     run(["git", "submodule", "update", "--init", "--recursive", "thirdparty/XenonRecomp"])
     run(["git", "submodule", "update", "--init", "thirdparty/xenia"])
     run(["git", "submodule", "update", "--init", "--depth", "1"] + XENIA_DEPS,
-        cwd=os.path.join(REPO, "thirdparty", "xenia"))
+        cwd=xenia)
 
 
 if __name__ == "__main__":

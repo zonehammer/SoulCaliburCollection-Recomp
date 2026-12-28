@@ -282,6 +282,22 @@ GUEST_IMPORT(XamInputGetState)
     if (user == 0)
         g_guestPadButtons = s.buttons;
 #if GAME_SC
+    // SCC_PAD_LOG=1 (tests): what the game is given for both players, at every change.
+    static const bool s_log = std::getenv("SCC_PAD_LOG") != nullptr;
+    if (s_log && user < 2)
+    {
+        static std::mutex lock;
+        static uint16_t now[2] = {}, last[2] = {};
+        std::lock_guard g(lock);
+        now[user] = s.buttons;
+        if (user == 1 && (now[0] != last[0] || now[1] != last[1]))
+        {
+            Log("Pads: player 1 %04X, player 2 %04X%s", now[0], now[1], now[0] && now[1] ? " both" : "");
+            last[0] = now[0], last[1] = now[1];
+        }
+    }
+#endif
+#if GAME_SC
     if (user == 0)
         scc::CheatsPoll();
 #endif
