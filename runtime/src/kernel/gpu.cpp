@@ -1124,6 +1124,26 @@ GUEST_IMPORT(VdSwap)
         UpdatePauseQuit(ctx);
     // F3: a full memory dump (memdump.cpp), taken here between frames.
     scc::MemoryDumpPoll();
+    // SCC_DATA_DUMP=<from s>:<every s>:<hex address>:<hex size>: the game's own variables again and
+    // again, as data_<ms>.bin in the working folder (diagnostics: finding what tells its states apart).
+    if (static const char* dump = std::getenv("SCC_DATA_DUMP"); dump && *dump)
+    {
+        static double s_next = -1, s_every = 1;
+        static unsigned s_at = 0, s_size = 0;
+        static const uint64_t s_start = scc::os::MonotonicNs();
+        if (s_next < 0 && std::sscanf(dump, "%lf:%lf:%x:%x", &s_next, &s_every, &s_at, &s_size) != 4)
+            s_next = 1e9;
+        const double now = double(scc::os::MonotonicNs() - s_start) / 1e9;
+        if (now >= s_next)
+        {
+            s_next = now + s_every;
+            char name[48];
+            std::snprintf(name, sizeof(name), "data_%07u.bin", unsigned(now * 1000));
+            if (std::FILE* f = std::fopen(name, "wb"))
+                std::fwrite(g_mem.base + s_at, 1, s_size, f), std::fclose(f);
+            scc::Log("Data dump: %s", name);
+        }
+    }
     // SCC_DUMP_MEMORY_AT=<seconds>:<file>: the 512 MB of physical memory once
     // (diagnostics: finding resource names in what the game has loaded).
     if (static const char* dump = std::getenv("SCC_DUMP_MEMORY_AT"); dump && *dump)

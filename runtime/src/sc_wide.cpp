@@ -16,19 +16,26 @@
 #include "gpu/renderer.h"
 #include "log.h"
 #include "memory.h"
+#include "os.h"
 #include "ppc_context.h"
 
 #include <bit>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 
 namespace
 {
     constexpr uint32_t kShape = 32, kView = 944;
-    // Values the games have from a fight's opening to its end, whoever is fighting: 0 in all menus and story pictures. (The fighters' health stays set after a
-    // fight, and the menus' own 3D background uses the same cameras.)
+    // Whether a fight is on. IV: the stage of the match, beside the round's clock: 6 loaded,
+    // 7 the fighters' entrance, 1 "Fight!", 2 fighting, 3 K.O., 5 the result, 0 no fight.
+    // Not 829EB4D8 or 829EB514 (they change with the moves, and the picture jumped to 16:9
+    // and back) nor 82A2007C (stays set in the menus after a fight is left).
+    // V: a value it has from the fight's opening to its end.
+    // (The fighters' health stays set after a fight, and the menus' own 3D background uses
+    // the same cameras.)
 #if GAME_SC4
-    constexpr uint32_t kFight = 0x829EB4D8;
+    constexpr uint32_t kFight = 0x82C34644;
 #else
     constexpr uint32_t kFight = 0x82939988;
 #endif
@@ -51,6 +58,32 @@ namespace
         const float shape = Read(camera + kShape), view = float(ctx.f1.f64);
         uint32_t fight;
         std::memcpy(&fight, scc::g_mem.base + kFight, 4);
+        // SCC_WIDE_LOG=1: each camera that is, or stops being, shown wide, and gaps between them.
+        static const bool s_trace = std::getenv("SCC_WIDE_LOG") != nullptr;
+        if (s_trace)
+        {
+            static uint32_t s_fight = ~0u;
+            static uint64_t s_wideNs = 0;
+            static float s_oddShape = 0, s_oddView = 0;
+            const uint64_t now = scc::os::MonotonicNs();
+            const bool shapeOk = std::abs(shape - 16.0f / 9) <= 0.01f, viewOk = view > 0 && view < 0.5f;
+            if (fight != s_fight)
+                scc::Log("Wide: fight value %08X -> %08X", __builtin_bswap32(s_fight), __builtin_bswap32(fight));
+            s_fight = fight;
+            if ((!shapeOk || !viewOk) && (std::abs(shape - s_oddShape) > 0.01f || std::abs(view - s_oddView) > 0.02f))
+            {
+                scc::Log("Wide: camera %08X left alone, shape %.3f view %.4f", camera, shape, view);
+                s_oddShape = shape, s_oddView = view;
+            }
+            if (fight && shapeOk && viewOk)
+            {
+                if (s_wideNs && now - s_wideNs > 100000000ull)
+                    scc::Log("Wide: no fight camera for %.0f ms", double(now - s_wideNs) / 1e6);
+                s_wideNs = now;
+            }
+        }
+        if (!fight)
+            scc::renderer::EndGameplayView();
         if (!fight || std::abs(shape - 16.0f / 9) > 0.01f || !(view > 0) || view >= 0.5f)
             return original();
         scc::renderer::NoteGameplayView();

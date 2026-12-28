@@ -3940,6 +3940,8 @@ namespace scc::renderer
     static std::atomic<uint64_t> s_gameplayViewNs{ 0 };
     void NoteGameplayView() { s_gameplayViewNs.store(scc::os::MonotonicNs(), std::memory_order_relaxed); }
 
+    void EndGameplayView() { s_gameplayViewNs.store(0, std::memory_order_relaxed); }
+
     static std::atomic<float> s_pictureWide{ 1.0f };
     static std::atomic<bool> s_menus{ true };
     static std::atomic<bool> s_loading{ false };
@@ -3965,7 +3967,7 @@ namespace scc::renderer
         }
 #elif GAME_DTR || GAME_SOTL || GAME_SC
         // Wherever the game's own camera runs (scc_camera.cpp); menus, films and loading stay 16:9.
-        const bool gameplay = scc::os::MonotonicNs() - s_gameplayViewNs.load(std::memory_order_relaxed) < 300000000ull &&
+        const bool gameplay = scc::os::MonotonicNs() - s_gameplayViewNs.load(std::memory_order_relaxed) < (GAME_SC ? 1000000000ull : 300000000ull) &&
                               (!s_scene.load(std::memory_order_relaxed) || scc::options::UltrawideScenes());
 #elif GAME_AFRO
         const bool gameplay = !s_menus.load(std::memory_order_relaxed) && !s_loading.load(std::memory_order_relaxed) &&

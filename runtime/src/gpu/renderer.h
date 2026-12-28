@@ -81,6 +81,7 @@ namespace scc::renderer
     // The game set up its 3D camera this frame (gameplay): only then does a wider
     // screen get the wide view (Conan, Fracture); menus and movies stay 16:9.
     void NoteGameplayView();
+    void EndGameplayView();   // at once, instead of a moment after the last NoteGameplayView
     // F1 settings overlay; while it's open the keyboard doesn't drive the game.
     void ToggleOverlay();
     // Looks at every texture again (the outfit colour changed).

@@ -10,7 +10,7 @@ fixed 60 FPS: a fight moves one step per picture, so there is no frame rate opti
 | Entry, image size | 823C2108, 0x11E0000 | 824BECE0, 0x16A0000 |
 | Text lookup (`sc_text.cpp`) | sub_822C7130 | sub_82337478 |
 | Camera projection (`sc_wide.cpp`) | sub_82373400 | sub_82490530 |
-| A fight is on (0 in menus, story pictures, loading) | word at 829EB4D8 (829EB514 is set with some fighters only) | word at 82939988 |
+| A fight is on (0 in menus, story pictures, loading) | stage of the match, 82C34644 (6 loaded, 7 entrance, 1 "Fight!", 2 fighting, 3 K.O., 5 result) | word at 82939988 |
 | Player 1's health, float, 240 = full (`sc_cheats.cpp`) | 82C5289C | 82958F5C |
 | Player 2's, further on | +0x5A9D0 | +0x5DB10 |
 | Round clock | 82C34670 | 82935A1C |
@@ -37,6 +37,9 @@ What each file does
   too bright.
 
 Causes worth knowing
+- A value that tells a fight from a menu must be watched through a long fight with moves, K.O.s and a retry, and after quitting to
+  the menu. Two that looked right in short fights weren't. `SCC_WIDE_LOG=1` logs its changes, and
+  `SCC_DATA_DUMP=<from s>:<every s>:<address>:<size>` records the game's variables to search in.
 - Health bars stretched in ultrawide at the start of a round and at a K.O.: the picture is finished by another shader there, so the
   HUD wasn't recognised. The first HUD piece after the glow's last step now counts too, and a frame's shape is settled once, with
   its HUD (`FrIsBorderDraw`, `FrFrameShape`). `SCC_SHAPE_LOG=1` and `SCC_SHAPE_DRAWS=1` show it.
