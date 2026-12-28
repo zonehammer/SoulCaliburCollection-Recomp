@@ -1,53 +1,55 @@
 # Hand-over notes
 
-SoulCalibur Collection, European disc (En, De, It), title ID 54540843, media ID 26721823, image base 0x82000000, Unreal
-Engine 3. Runtime, launcher and tools come from Dead to Rights: Retribution 0.2.0, by way of Afro Samurai 0.2.0.
+SoulCalibur IV and V, one repository, one runtime built once for each game. Runtime, launcher and tools come from Spec Ops: The
+Line 0.1.0, by way of Dead to Rights: Retribution. Both games use Namco's own engine with CRI's sound and film libraries, at a
+fixed 60 FPS: a fight moves one step per picture, so there is no frame rate option.
 
-| Functions hooked | File | Why |
+| | SoulCalibur IV (`sc4`) | SoulCalibur V (`sc5`) |
 |---|---|---|
-| sub_8232D6B0 | scc_script.cpp | FindFunctionChecked: every event the engine sends to scripts and levels. Title screen fix, cheats, mouse aim, test commands |
-| sub_823AA248 | scc_movies.cpp | startup logos |
-| sub_823A9530, sub_823A9BF8, sub_82C6F3C0 | scc_movies.cpp | PlayMovie, StopMovie and the levels' film step: a film asked for while another plays is played after it |
-| sub_8264C2C8 | scc_camera.cpp | GetFOVAngle: field of view, view while aiming, ultrawide |
-| sub_82BD90C8 | scc_camera.cpp | the matrix the markers go by (it builds its own from the game's angle) |
-| sub_826496A8, sub_8286C700 | scc_effects.cpp | CalcSceneView and the new view: effect strengths, wider picture |
-| sub_824D4640 | scc_effects.cpp | camera shake |
+| Title ID, media ID | 4E4D07E0, 5C4BB2D4 | 4E4D083D, 165FAD4F |
+| Entry, image size | 823C2108, 0x11E0000 | 824BECE0, 0x16A0000 |
+| Text lookup (`sc_text.cpp`) | sub_822C7130 | sub_82337478 |
+| Camera projection (`sc_wide.cpp`) | sub_82373400 | sub_82490530 |
+| A fight is on (0 in menus, story pictures, loading) | pointer at 829EB514 | word at 82939988 |
+| Player 1's health, float, 240 = full (`sc_cheats.cpp`) | 82C5289C | 82958F5C |
+| Player 2's, further on | +0x5A9D0 | +0x5DB10 |
+| Round clock | 82C34670 | 82935A1C |
+| Final picture pass, pixel shader | 30FE28F03CDE4807 (glow is its texture 2) | 533C56023E787E53 |
+| Glow added in | the same pass | 366EFFCFACA640A9, texture 0 |
 
-The head of each file says how it works and where the values are. The button prompts need no hook: prompts.cpp and
-scc_prompt_icons.h draw them into the game's own textures as they load.
+`runtime/src/game.h` has the macros: `GAME_SC` for both, `GAME_SC4` / `GAME_SC5` for one. A hook must be inside its own game's
+macro: the same address is another function in the other game.
+
+What each file does
+- `sc_text.cpp`: neutral wording. The games look every text up by number through one function; the answer is changed there.
+- `sc_wide.cpp`: ultrawide. The camera's shape and its view across are widened together, only while a fight is on, and put back
+  after the call. The health bars stay 16:9 through the test beside `FrHudSqueeze` in the Xenia patch (Direct3D 12 only: the Vulkan
+  path has no test for full-width layers yet).
+- `sc_side.cpp`: IV's side select shows each player's device. Pictures: `launcher/art_side`, `tools/make_device_art.py`.
+- `sc_cheats.cpp`: no damage, one-hit K.O., stopped clock.
+- `input.cpp`, `SplitPads`: who is player 2.
+- IV reads its exposure back from a tiny picture the GPU writes; without the small readback in the Xenia patch every arena is far
+  too bright.
 
 Causes worth knowing
-- **Title screen without "Press Start"**, about every second start: the title level opens in two rounds and loads faster than
-  its own four second fade (scc_script.cpp).
-- **The Edge stayed black from the chapter list**: its film is asked for before the loading film ends, and was dropped.
-- Text and settings are in `SRGame\CookedXenon\Coalesced_*.bin`. The game knows the files' sizes, so a changed copy must be
-  exactly as long (scc_words.cpp).
-- One-hit kills raise the damage done. Lowering the enemies' health made the epilogue's soldiers attack.
-- The game's angle is 70 degrees in play, 60 aiming, 65 in story scenes.
-- Ultrawide: the HUD is narrowed as its draws go by (`FrNarrowHud` in the Xenia patch, by vertex shader and matrix). Pieces
-  that touch a side of the picture are left alone. Films, the title and loading pictures are shown 16:9.
-- Reconfiguring CMake puts the Xenia patch back: regenerate `patches/xenia-scc.patch` after any edit there.
+- Reconfiguring CMake puts the Xenia patch back: regenerate `patches/xenia-scc.patch` right after any edit there.
 - After a new hook, add it to `ci/stub_ppc` (configure a second build folder with `-DSCC_CI_STUB=ON` to check).
+- The health values stay as they were after a fight, so they can't tell whether one is on.
 
-Unreal's objects: name +0x2C, outer +0x28, class +0x34. Class or struct: parent +0x3C, first field +0x44. Field: next +0x40,
-place in the object +0x58, a boolean's mask +0x78. ProcessEvent is at +252 of the function table. `scc_script.h` finds
-fields by name, so few places are written down.
+Folders: `game/<sc4|sc5>/extracted` and `hdd` (saves, achievements, DLC, shaders), `generated/ppc_<game>`, `config/SC4_*`, `SC5_*`.
+`scc.ini` is shared, the logs are `sc4.log` and `sc5.log`.
 
 Launcher and F1 menu
-- Pictures in `launcher/art` come from `tools/make_menu_art.py` and the project's artwork; nothing is from the game.
-- `launcher/gameart.h` draws the letters at run time with Bahnschrift, which Windows has. No font is shipped. Without it:
-  Arial, narrowed.
+- One set of settings for both games. `launcher.cpp` finds which games are there; a missing one's card starts Setup with
+  `--update <folder> --repo <name> --sc4 | --sc5 <disc>`.
+- Pictures in `launcher/art` come from `tools/make_menu_art.py` and the project's artwork (`docs/banner.png`); nothing is from the games.
+- `launcher/gameart.h` draws the letters at run time with Palatino Linotype and Bahnschrift, which Windows has. No font is shipped.
 - The same look is written twice: `launcher/menu_ui.h` (GDI+) and `runtime/src/gpu/xenia_bridge.cpp` (ImGui).
+- `SCCLauncher.exe --snapshot <file.png> <section> <row>` pictures a page.
 
-Tests: `SCC_AUTOPRESS` with `SCC_AUTOPRESS_DELAY`; `SCC_COMMANDS="12:open TheLine_P?mission=SP_Desert01_p?GAME=SRAssets.YGameInfo_SP_Content"`
-gives the game a console command after so many seconds (that one opens a level); `SCC_TEST_VOLUME=5` plays quietly (percent);
-`SCC_DUMP_FRAMES`, `SCC_CAMERA_LOG=1`, `SCC_EFFECTS_LOG=1`, `SCC_TRACE_MOVIES=1`, `SCC_TRACE_SCRIPT=<name>`.
-Fixes that can be turned off: `SCC_NO_TITLE_FIX=1`, `SCC_NO_MOVIE_RETRY=1`, `SCC_NO_DATA_PATCH=1`.
+Tests: `SCC_AUTOPRESS` with `SCC_AUTOPRESS_DELAY`, `SCC_P2_PRESS` for player 2; `SCC_TEST_VOLUME=5` plays quietly (percent);
+`SCC_DUMP_FRAMES`; `SCC_SIDE_DEVICES=<p1><p2>`; `SCC_TEXT_LIST`. Off switches: `SCC_NO_SIDE_PICTURES=1`, `SCC_NO_TEXT_PATCH=1`.
 
-Button pictures follow the device in use; with both in use at once the one that has the lead keeps it until it has rested for half a
-second (`NoteDevice` in `input.cpp`; test step `DEVICE:0`, `1` or `2` for both).
-
-Played by the user: the opening into chapter 4 in one session of 54 minutes; Resume Game goes on from there.
-
-Not checked: chapters 4 to 15 from start to finish, 32:9 and a real ultrawide monitor, markers over enemies (their place is
-calculated, one came up in a test at 16:9 only), squad god mode saving somebody, DLC, multiplayer, sound by ear, handhelds, Linux.
+Not checked: story modes and the other modes from start to finish, arenas in ultrawide beyond one a game (scenery may pop in at the
+sides), 32:9 and a real ultrawide monitor, two real controllers at once, the keyboard as player 2 in a fight, V's one-hit K.O. to the
+end of a round, DLC, sound by ear, handhelds, Linux.
