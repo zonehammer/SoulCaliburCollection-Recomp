@@ -63,6 +63,9 @@ def progress(done, total, name):
     print(f"\r  {done * 100 // max(total, 1):3d}%  {name[:60]:60}", end="", flush=True)
 
 
+CHECK_ONLY = False   # --check: only say which game it is
+
+
 def copy_folder(src):
     src = find_xex_folder(os.path.abspath(src))
     if not src:
@@ -70,6 +73,9 @@ def copy_folder(src):
                  "extracted disc: the one with default.xex")
     xex = next(f for f in os.listdir(src) if f.lower() == "default.xex")
     game, name, want = identify(open(os.path.join(src, xex), "rb").read(0x10000))
+    if CHECK_ONLY:
+        print(f"   {name}")
+        return
     out = out_folder(game)
     if os.path.abspath(src) == os.path.abspath(out):
         print(f"   {name}: already in place")
@@ -110,6 +116,9 @@ def extract_iso(iso):
         sys.exit("WRONG DISC: there's no default.xex on it.")
     f.seek(base + xex[2] * xd.SECTOR)
     game, name, _ = identify(f.read(min(xex[3], 0x10000)))
+    if CHECK_ONLY:
+        print(f"   {name}")
+        return
     out = out_folder(game)
     total = sum(e[3] for e in files)
     print(f"{name}: {len(files)} files, {total / 1e9:.2f} GB")
@@ -144,9 +153,12 @@ def extract_iso(iso):
 
 
 def main():
-    if len(sys.argv) < 2:
+    global CHECK_ONLY
+    sources = [a for a in sys.argv[1:] if a != "--check"]
+    CHECK_ONLY = len(sources) < len(sys.argv) - 1
+    if not sources:
         sys.exit(__doc__)
-    for source in sys.argv[1:]:
+    for source in sources:
         if os.path.isdir(source):
             copy_folder(source)
         else:

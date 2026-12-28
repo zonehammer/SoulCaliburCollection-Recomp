@@ -150,6 +150,13 @@ def generated(game, *more):
     return os.path.join(REPO, "generated", "ppc_" + game, *more)
 
 
+def check_discs(args):
+    """A wrong disc is said before anything is downloaded."""
+    if args.iso:
+        step("Your disc images")
+        run([sys.executable, os.path.join(REPO, "tools", "prepare_game.py"), "--check"] + args.iso)
+
+
 def prepare_games(args):
     """Extract the discs given with --iso. Returns the games to build."""
     step("Game files")
@@ -255,6 +262,7 @@ def main():
         replace_msvc_clang()
     subprocess.run([cxx, "--version"])
 
+    check_discs(args)
     step("Submodules (XenonRecomp, Xenia's GPU code and its libraries)")
     have = os.path.exists(os.path.join(REPO, "thirdparty", "XenonRecomp", "thirdparty", "simde", "x86", "sse.h")) and \
         os.path.exists(os.path.join(REPO, "thirdparty", "xenia", "third_party", "SPIRV-Tools", "include")) and \
@@ -340,6 +348,7 @@ def main_linux(args):
     jobs = ["-j", str(jobs_n)]
     print(f"   {jobs_n} parallel jobs")
 
+    check_discs(args)
     step("Submodules (XenonRecomp, Xenia's GPU code and its libraries)")
     have = os.path.exists(os.path.join(REPO, "thirdparty", "XenonRecomp", "thirdparty", "simde", "x86", "sse.h")) and \
         os.path.exists(os.path.join(REPO, "thirdparty", "xenia", "third_party", "SDL2", "include", "SDL.h")) and \
