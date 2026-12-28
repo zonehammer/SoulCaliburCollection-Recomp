@@ -12,10 +12,11 @@ CREATEPROCESS_MANIFEST_RESOURCE_ID RT_MANIFEST "launcher.manifest"
 
 // The pictures behind the launcher's page (tools/make_menu_art.py).
 #if !defined(SCC_VI_SETUP)
+ART_HOME RCDATA "art/home.jpg"
 ART_PAGE RCDATA "art/page.jpg"
+ART_SOUL RCDATA "art/soul.png"
 ART_BOX RCDATA "art/box.png"
 ART_BAR RCDATA "art/bar.png"
-ART_STROKE RCDATA "art/stroke.png"
 #endif
 
 // Version info (Properties > Details): one .rc serves both the launcher and setup.

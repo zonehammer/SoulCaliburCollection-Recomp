@@ -1,7 +1,7 @@
-// The launcher's window, in the same style as the F1 menu in the game (xenia_bridge.cpp,
-// DrawSettings), after SoulCalibur Collection's own menus: dark smoke over the picture, narrow capitals
-// in sand (gameart.h) set to the right, the chosen line on a rust red bar with a white mark at its
-// end. The pictures are made by tools/make_menu_art.py (launcher/art) and are inside the exe.
+// The launcher's window, in the same style as the F1 menu in the games (xenia_bridge.cpp,
+// DrawSettings), after the games' own menus and the collection's artwork: names in serif capitals
+// (gameart.h) with gold headings, the chosen line on a blade, ember for SoulCalibur IV and ice for V.
+// The pictures are made by tools/make_menu_art.py (launcher/art) and are inside the exe.
 // Positions are in units of a 1920 x 1080 page; K() scales them to the window.
 //
 // Every option is one child control of the class below, so Tab, the arrow keys and
@@ -34,11 +34,12 @@ namespace scc::ui
     enum class Kind { Tab, List, Check, Slider, Button, Foot, Play, Help, Note };
 
     constexpr wchar_t kClass[] = L"SCCRow";
-    // The colours of the game's menus, as the F1 menu's: sand on smoke, and rust red.
-    constexpr COLORREF kBlack = RGB(0, 0, 0), kCoal = RGB(20, 19, 19), kSilver = RGB(176, 170, 150), kSilverDim = RGB(128, 123, 108),
-                       kBone = RGB(208, 201, 175), kHeading = RGB(186, 179, 154), kOff = RGB(104, 100, 90), kWhite = RGB(255, 255, 255),
-                       kIce = RGB(214, 62, 24), kRed = RGB(178, 42, 12), kTrack = RGB(74, 70, 66), kMark = RGB(40, 33, 31),
-                       kHelpInk = RGB(214, 212, 204);   // the help line
+    constexpr COLORREF kBlack = RGB(0, 0, 0), kCoal = RGB(13, 14, 21), kSilver = RGB(176, 182, 198), kSilverDim = RGB(112, 118, 134),
+                       kBone = RGB(216, 219, 228), kHeading = RGB(232, 200, 134), kOff = RGB(98, 102, 116), kWhite = RGB(255, 255, 255),
+                       kIce = RGB(132, 198, 255), kTrack = RGB(56, 60, 76), kPlate = RGB(66, 72, 94),
+                       kHelpInk = RGB(206, 212, 226);   // the help line
+    // Each game's own: SoulCalibur IV in ember, V in ice; at rest and chosen.
+    constexpr COLORREF kGame[2][2] = { { RGB(128, 50, 16), RGB(212, 94, 26) }, { RGB(26, 66, 130), RGB(46, 124, 222) } };
 
     inline float s_k = 0.5625f;   // pixels per unit of the 1920 x 1080 layout
     inline int K(float v) { return int(std::lround(v * s_k)); }
@@ -160,22 +161,27 @@ namespace scc::ui
             g->SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
             g->DrawImage(bitmap, Gdiplus::RectF(x, y, w_, h_), 0, 0, float(bitmap->GetWidth()), float(bitmap->GetHeight()), Gdiplus::UnitPixel, &how);
         }
-        // The chosen line's bar, solid at its right end.
-        void Lit(float x, float y, float w_, float h_, COLORREF c = kRed) { Art(L"ART_STROKE", x, y, w_, h_, c); }
-        // The mark at a line's end, x: its right side.
-        void Mark(float x, float mid, float high, COLORREF c) { Rect(x - high * 0.33f, mid - high / 2, high * 0.33f, high, c); }
-        // A slider: a bar, red as far as its value, and its handle.
+        // The chosen line's blade.
+        void Lit(float x, float y, float w_, float h_) { Art(L"ART_SOUL", x, y, w_, h_); }
+        // A slider: a bar, bright as far as its value, and its handle.
         void Bar(float x, float y, float w_, float t, float k, bool enabled)
         {
             Rect(x + k, y - 4 * k + k, w_, 8 * k, kBlack, 0.5f);
             Rect(x, y - 4 * k, w_, 8 * k, kTrack);
-            Rect(x, y - 4 * k, w_ * t, 8 * k, enabled ? kRed : kOff);
+            Rect(x, y - 4 * k, w_ * t, 8 * k, enabled ? kHeading : kOff);
             Rect(x + w_ * t - 5 * k, y - 12 * k, 10 * k, 24 * k, enabled ? kWhite : kOff);
         }
-        // A button beside an option.
-        void Plate(float x, float y, float w_, float h_, bool hot, bool enabled = true)
+        // A button.
+        void Plate(float x, float y, float w_, float h_, COLORREF c, bool enabled = true) { Art(L"ART_BAR", x, y, w_, h_, c, enabled ? 1.0f : 0.5f); }
+        // A thin gold line that fades out, away from x, and a small diamond at x.
+        void Ornament(float x, float y, float length, float k, int dir)
         {
-            Art(L"ART_BAR", x, y, w_, h_, !enabled ? kTrack : hot ? kRed : RGB(58, 53, 49), enabled ? 1.0f : 0.5f);
+            for (int i = 0; i < 24; i++)
+                Rect(dir > 0 ? x + length * float(i) / 24 : x - length * float(i + 1) / 24, y - k, length / 24 + 0.5f, 2 * k, kHeading, 0.8f * (1 - float(i) / 24));
+            Gdiplus::SolidBrush brush(C(kHeading));
+            const float r = 7 * k;
+            const Gdiplus::PointF p[4] = { { x - r, y }, { x, y - r }, { x + r, y }, { x, y + r } };
+            g->FillPolygon(&brush, p, 4);
         }
         // One letter, x, y: the pen on the line; z: its size to the one it was drawn at.
         void Letter(const gameart::Glyph& f, float x, float y, float z, COLORREF c, float a)
@@ -213,11 +219,11 @@ namespace scc::ui
         }
         return *f;
     }
-    struct Style { float size; bool worn = false; };   // units; worn: scratched, for a heading
+    struct Style { float size; bool serif = false; };   // units
     // Our letters, when they are there and have all of the text.
     inline const gameart::Face* GameFace(const std::wstring& text, const Style& s)
     {
-        const gameart::Face* face = s.worn && gameart::Get().worn.em ? &gameart::Get().worn : gameart::Get().For(s.size * s_k * 1.06f);
+        const gameart::Face* face = gameart::Get().For(s.size * s_k * 1.06f, s.serif);
         for (wchar_t c : text)
             if (face && (c < 32 || c > 255 || !face->glyph[size_t(c)].there))
                 return nullptr;
@@ -285,37 +291,42 @@ namespace scc::ui
     }
 
     // ---- The page behind it all ----
-    constexpr float kPanelX = 960, kPanelY = 410, kPanelH = 440, kRowW = 882, kRowH = 62;
-    // Where a row's value starts and how wide it is; how long a slider is. The name is at the right.
-    constexpr float kValueX = 0, kValueW = 440, kSliderX = kValueX + 60, kSliderW = 250, kNameRight = 38;
+    constexpr float kPanelX = 400, kPanelY = 228, kPanelH = 630, kRowW = 1120, kRowH = 63;
+    // Where a row's name is; where its value starts and how wide it is; how long a slider is.
+    constexpr float kNameX = 40, kValueX = 610, kValueW = 460, kSliderX = kValueX + 30, kSliderW = 300;
+    // The help line: under the options (on the first page, under the two games).
+    constexpr float kHelpX = 160, kHelpY = 868, kHelpW = 1600, kHelpH = 40, kHomeHelpY = 942;
+    // The sections, along the top.
+    constexpr float kTabY = 30, kTabH = 54, kTabGap = 6, kTabRoom = 34;
 
-    inline std::unique_ptr<Canvas> s_page, s_wall;   // without / with the open section's name
-    // The sections: a list at the lower left.
-    constexpr float kListX = 36, kListW = 360, kListY = 536, kListPitch = 53;
-    // The help line: under the options.
-    constexpr float kHelpX = 880, kHelpY = 852, kHelpW = 962, kHelpH = 44;
-
-    inline float ItemY(int i) { return kListY + (float(i) + 0.5f) * kListPitch; }
-    inline float ItemX(int) { return kListX; }
-
-    inline void PaintPage(const std::wstring& version)
+    inline std::unique_ptr<Canvas> s_pages[2], s_wall;   // the first page and the options'; what shows now
+    inline void PaintPages(const std::wstring& version)
     {
-        s_page = std::make_unique<Canvas>(K(1920), K(1080));
         s_wall = std::make_unique<Canvas>(K(1920), K(1080));
-        Canvas& c = *s_page;
-        c.Rect(0, 0, float(c.w), float(c.h), kCoal);
-        c.Art(L"ART_PAGE", 0, 0, float(c.w), float(c.h));
-        Text(c, { 24 }, 48 * s_k, 1044 * s_k, 0, kSilver, version);
-        c.Finish();
-        s_wall->Copy(c, 0, 0);
+        for (int i = 0; i < 2; i++)
+        {
+            s_pages[i] = std::make_unique<Canvas>(K(1920), K(1080));
+            Canvas& c = *s_pages[i];
+            c.Rect(0, 0, float(c.w), float(c.h), kCoal);
+            c.Art(i ? L"ART_PAGE" : L"ART_HOME", 0, 0, float(c.w), float(c.h));
+            Text(c, { 22 }, 1880 * s_k, 1056 * s_k, 0, kSilverDim, version, TA_RIGHT);
+            c.Finish();
+        }
+        s_wall->Copy(*s_pages[0], 0, 0);
     }
-    // The open section's name, over its options.
-    inline void PaintHeading(const std::wstring& name)
+    // The page of the open section; the options' has its name.
+    inline void ShowPage(bool home, const std::wstring& name)
     {
-        if (!s_page)
+        if (!s_wall)
             return;
-        s_wall->Copy(*s_page, 0, 0);
-        Text(*s_wall, { 50, true }, 1836 * s_k, 370 * s_k, 0, kHeading, Upper(name), TA_RIGHT);
+        s_wall->Copy(*s_pages[home ? 0 : 1], 0, 0);
+        if (!home)
+        {
+            const float half = Width(Upper(name), { 56, true }) / 2, y = 158 * s_k;
+            Text(*s_wall, { 56, true }, 960 * s_k, y, 0, kHeading, Upper(name), TA_CENTER);
+            s_wall->Ornament(960 * s_k + half + 34 * s_k, y, 330 * s_k, s_k, 1);
+            s_wall->Ornament(960 * s_k - half - 34 * s_k, y, 330 * s_k, s_k, -1);
+        }
         s_wall->Finish();
     }
 
@@ -327,7 +338,9 @@ namespace scc::ui
         std::vector<std::wstring> items;
         int value = 0, lo = 0, hi = 100;
         bool on = false;   // a tab: its section is the open one
-        long swatch = -1;  // a button for a colour: the colour
+        int game = 0;      // Play: which of the two (kGame)
+        bool there = true; // Play: that game is installed
+        std::wstring small_;   // Play: its name on the smaller button
         std::function<void()> changed;   // the value was changed here
         bool dragging = false;
     };
@@ -371,46 +384,49 @@ namespace scc::ui
 
         if (d.kind == Kind::Help)
         {
-            // One line, or two smaller ones.
-            const float room = w - 48 * k, right = w - kNameRight * k;
-            if (Style s{ 27 }; Width(text, s) <= room)
-                Text(c, s, right, mid, 0, kHelpInk, text, TA_RIGHT);
-            else
-            {
-                s.size = 23;
-                size_t cut = text.rfind(L' ', text.size() / 2 + 8);
-                cut = cut == std::wstring::npos ? text.size() : cut;
-                Text(c, s, right, mid - 11 * k, room, kHelpInk, text.substr(0, cut), TA_RIGHT);
-                Text(c, s, right, mid + 12 * k, room, kHelpInk, text.substr(std::min(cut + 1, text.size())), TA_RIGHT);
-            }
+            Text(c, { 28 }, w / 2, mid, w, kHelpInk, text, TA_CENTER);
             return;
         }
         if (d.kind == Kind::Note)
         {
-            Text(c, { 24 }, 0, mid, w, kSilver, text);
+            Text(c, { 24 }, w / 2, mid, w, kSilver, text, TA_CENTER);
             return;
         }
-        // The lines of a list: the name at the right, the chosen one on the bar.
-        const float right = w - kNameRight * k, high = std::min(44 * k, h * 0.92f);
-        if (d.kind == Kind::Tab || d.kind == Kind::Foot || d.kind == Kind::Play)
+        if (d.kind == Kind::Tab)
         {
-            const bool play = d.kind == Kind::Play, on = d.on || play || lit;
-            const float tall = play ? h : high;
-            if (on)
-                c.Lit(0, mid - tall / 2, w, tall, lit && (play || d.on) ? kIce : kRed);
-            if (on || d.kind == Kind::Tab)
-                c.Mark(w - 5 * k, mid, tall * 0.80f, on ? kWhite : kMark);
-            Text(c, { play ? 58.0f : d.kind == Kind::Foot ? 30.0f : 33.0f }, right, mid, w - 60 * k, !enabled ? kOff : on ? kWhite : kBone, Upper(text), TA_RIGHT);
+            if (d.on || lit)
+                c.Plate(0, 0, w, h, lit ? RGB(150, 112, 48) : kPlate);
+            Text(c, { 30, true }, w / 2, mid, w - 12 * k, d.on || lit ? kWhite : kSilver, Upper(text), TA_CENTER);
+            return;
+        }
+        if (d.kind == Kind::Foot)
+        {
+            c.Plate(0, 0, w, h, lit ? RGB(150, 112, 48) : RGB(40, 44, 58));
+            Text(c, { 28 }, w / 2, mid, w - 20 * k, lit ? kWhite : kBone, text, TA_CENTER);
+            return;
+        }
+        if (d.kind == Kind::Play)
+        {
+            c.Plate(0, 0, w, h, d.there ? kGame[d.game][lit] : lit ? RGB(92, 98, 120) : RGB(44, 47, 60), true);
+            const COLORREF ink = d.there || lit ? kWhite : kSilver;
+            if (h > 110 * k)
+            {
+                Text(c, { 58, true }, w / 2, mid - 22 * k, w - 60 * k, ink, Upper(text), TA_CENTER);
+                Text(c, { 30 }, w / 2, mid + 38 * k, w - 60 * k, ink, d.button, TA_CENTER, 0.92f);
+            }
+            else
+                Text(c, { 36, true }, w / 2, mid, w - 30 * k, ink, Upper((d.there ? L"Play " : L"Add ") + d.small_), TA_CENTER);
             return;
         }
 
-        // An option: its value, and its name at the right; the chosen one on the bar.
+        // An option: its name, and its value; the chosen one on the blade.
+        const float high = std::min(56 * k, h * 0.94f);
         const float vx = kValueX * k, vw = kValueW * k;
+        c.Rect(kNameX * k, h - u * 0.5f, w - 2 * kNameX * k, u * 0.5f, kSilver, 0.16f);
         if (lit)
-            c.Lit(vx + vw + 6 * k, mid - high / 2, w - vx - vw - 6 * k, high);
-        c.Mark(w - 5 * k, mid, high * 0.80f, lit ? kWhite : kMark);
-        const COLORREF ink = !enabled ? kOff : lit ? kWhite : RGB(208, 206, 200);
-        Text(c, { 33 }, right, mid, right - vx - vw - 14 * k, !enabled ? kOff : lit ? kWhite : kBone, Upper(text), TA_RIGHT);
+            c.Lit(0, mid - high / 2, w, high);
+        const COLORREF ink = !enabled ? kOff : lit ? kWhite : kBone;
+        Text(c, { 33 }, kNameX * k, mid, vx - 60 * k, ink, text);
         const Style plain{ 30 };
         if (d.kind == Kind::Slider)
         {
@@ -422,7 +438,7 @@ namespace scc::ui
         if (d.kind == Kind::Button)
         {
             const float bw = std::max(170.0f * k, Width(d.button, plain) + 60 * k), bh = std::min(42 * k, h * 0.86f);
-            c.Plate(vx + (vw - bw) / 2, mid - bh / 2, bw, bh, lit, enabled);
+            c.Plate(vx + (vw - bw) / 2, mid - bh / 2, bw, bh, lit ? RGB(24, 30, 50) : kPlate, enabled);
             Text(c, plain, vx + vw / 2, mid, 0, ink, d.button, TA_CENTER);
             return;
         }
@@ -487,7 +503,7 @@ namespace scc::ui
             else
             {
                 if (hot)
-                    c.Rect(0, 0, float(w), float(h), kRed);
+                    c.Rect(0, 0, float(w), float(h), RGB(36, 92, 172));
                 Text(c, { 29 }, float(K(22)), h * 0.5f, float(w - K(30)), hot ? kWhite : item.current ? kIce : kBone, item.text);
             }
             c.Finish();
@@ -550,7 +566,7 @@ namespace scc::ui
     inline void FocusOptions(HWND from)
     {
         for (HWND h = GetWindow(GetParent(from), GW_CHILD); h; h = GetWindow(h, GW_HWNDNEXT))
-            if (RowData* d = Data(h); d && d->kind != Kind::Tab && IsWindowVisible(h))
+            if (RowData* d = Data(h); d && d->kind != Kind::Tab && d->kind != Kind::Help && d->kind != Kind::Note && IsWindowVisible(h))
             {
                 SetFocus(h);
                 return;
@@ -654,10 +670,14 @@ namespace scc::ui
             {
             case VK_LEFT:
             case VK_RIGHT:
-                if (d->kind == Kind::Tab)
+                if (d->kind == Kind::Tab)   // along the sections, showing each
                 {
-                    if (wp == VK_RIGHT)
-                        FocusOptions(h);
+                    HWND next = GetWindow(h, wp == VK_LEFT ? GW_HWNDPREV : GW_HWNDNEXT);
+                    if (RowData* n = next ? Data(next) : nullptr; n && n->kind == Kind::Tab)
+                    {
+                        SetFocus(next);
+                        Clicked(next);
+                    }
                 }
                 else if (d->kind == Kind::Foot || d->kind == Kind::Play)
                     SetFocus(GetNextDlgTabItem(GetParent(h), h, wp == VK_LEFT));
@@ -671,16 +691,25 @@ namespace scc::ui
             {
                 HWND next = GetNextDlgTabItem(GetParent(h), h, wp == VK_UP);
                 RowData* n = next ? Data(next) : nullptr;
-                if (d->kind == Kind::Tab)   // along the ring, showing each section
+                auto foot = [](RowData* r) { return r && (r->kind == Kind::Foot || r->kind == Kind::Play); };
+                if (d->kind == Kind::Tab)
                 {
-                    if (n && n->kind == Kind::Tab)
-                    {
-                        SetFocus(next);
-                        Clicked(next);
-                    }
+                    if (wp == VK_DOWN)
+                        FocusOptions(h);
+                    return 0;
                 }
-                else if (n && n->kind == Kind::Tab)   // up from the first option
-                    FocusRing(h);
+                if (foot(d))   // the buttons at the foot are side by side
+                {
+                    if (wp == VK_DOWN && d->kind == Kind::Foot)
+                        return 0;
+                    while (foot(n) && (wp == VK_UP || n->kind == Kind::Play))
+                        next = GetNextDlgTabItem(GetParent(h), next, wp == VK_UP), n = Data(next);
+                }
+                if (n && n->kind == Kind::Tab)   // up from the first option
+                {
+                    if (wp == VK_UP)
+                        FocusRing(h);
+                }
                 else if (n)
                     SetFocus(next);
                 return 0;

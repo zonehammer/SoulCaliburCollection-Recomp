@@ -28,7 +28,7 @@ namespace scc::achievements
         uint32_t Be32(const uint8_t* p) { return uint32_t(p[0]) << 24 | p[1] << 16 | p[2] << 8 | p[3]; }
         uint64_t Be64(const uint8_t* p) { return uint64_t(Be32(p)) << 32 | Be32(p + 4); }
 
-        // The SPA resource is named after the title id ("54540843").
+        // The SPA resource is named after the title id ("4E4D07E0").
         bool FindSpa(uint32_t& address, uint32_t& size)
         {
             uint32_t info = XexHeaderField(g_module.guestHeader, 0x000002FF);
@@ -115,6 +115,20 @@ namespace scc::achievements
             }
         };
 
+        // Online matches without the console's name, in each language of the discs.
+        std::string Neutral(std::string text)
+        {
+            static const std::pair<const char*, const char*> kWords[] = {
+                { " via Xbox LIVE", " en ligne" }, { " en Xbox LIVE", " en l\xC3\xADnea" }, { " auf Xbox LIVE", " online" }, { " su Xbox LIVE", " online" }, { " on Xbox LIVE", " online" },
+                { " \xD0\xB2 Xbox LIVE", " \xD0\xBE\xD0\xBD\xD0\xBB\xD0\xB0\xD0\xB9\xD0\xBD" },
+                { "Xbox LIVE\xE3\x81\xA7", "\xE3\x82\xAA\xE3\x83\xB3\xE3\x83\xA9\xE3\x82\xA4\xE3\x83\xB3\xE3\x81\xA7" }, { "Xbox LIVE", "online" },
+            };
+            for (const auto& [from, to] : kWords)
+                for (size_t at; (at = text.find(from)) != std::string::npos;)
+                    text.replace(at, std::strlen(from), to);
+            return text;
+        }
+
         // The whole list for the launcher (it can't read default.xex itself):
         // <hdd>/achievements_list.txt, one per line, tab-separated:
         // id, gamerscore, unlocked 0/1, unlock time, secret 0/1, name, description.
@@ -190,6 +204,7 @@ namespace scc::achievements
             a.gamerscore = Be16(p + 12);
             a.flags = Be32(p + 16);
             a.secret = !(a.flags & 0x8);
+            a.description = Neutral(a.description), a.lockedDescription = Neutral(a.lockedDescription);
             s_list.push_back(a);
             uint32_t imgSize = 0, imgOffset = 0;
             if (x.Get(2, a.imageId, &imgSize, &imgOffset))

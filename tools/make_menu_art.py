@@ -1,21 +1,20 @@
 #!/usr/bin/env python3
 """Makes the pictures behind the launcher and the F1 menu (launcher/art).
 
-Nothing here comes from the game: the smoke and the bars are worked out from noise, after what the
-game's own menus look like (dark smoke over the picture, a rust red bar on the chosen line). The
-picture is the project's own artwork, by Jeffers. The letters are drawn when the program runs
-(launcher/gameart.h).
+Nothing here comes from the games: the shades and the blade are worked out here, after what the games'
+own menus look like. The page is the project's own artwork (docs/banner.png). The letters are drawn
+when the program runs (launcher/gameart.h).
 
-Only needed to change them: python tools/make_menu_art.py [the project's artwork, 16:9]
+Only needed to change them: python tools/make_menu_art.py [the artwork, 16:9]
 Needs numpy and Pillow.
 """
 import os, sys
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'launcher', 'art')
-ART = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, 'Artwork', 'With_Title', 'Spec_Ops_08.png')
+ART = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, 'docs', 'banner.png')
 
 
 def noise(w, h, cell, seed, octaves=4):
@@ -48,36 +47,56 @@ def smoke(alpha, name, ink=(17, 16, 16)):
 
 def main():
     os.makedirs(OUT, exist_ok=True)
-    # The launcher's page: smoke over the lower right, where the options are, and at the left's foot.
     w, h = 1920, 1080
-    art = np.asarray(Image.open(ART).convert('RGB').resize((w, h), Image.LANCZOS), float)
+    art = Image.open(ART).convert('RGB').resize((w, h), Image.LANCZOS)
     x, y = grid(w, h); n = noise(w, h, 260, 3) - 0.5
-    right = smooth(x + n * 0.16, 0.40, 0.60) * smooth(y + n * 0.10, 0.25, 0.42) * 0.88
-    left = (1 - smooth(x + n * 0.14, 0.13, 0.32)) * smooth(y + n * 0.10, 0.42, 0.60) * 0.72
-    foot = smooth(y + n * 0.06, 0.86, 1.0) * 0.72
-    a = (1 - (1 - right) * (1 - left) * (1 - foot))[..., None]
-    page = art * (1 - a) + np.array([18, 17, 17]) * a
-    Image.fromarray(np.clip(page, 0, 255).astype(np.uint8)).save(os.path.join(OUT, 'page.jpg'), quality=90)
+    def save(picture, name): Image.fromarray(np.clip(picture, 0, 255).astype(np.uint8)).save(os.path.join(OUT, name), quality=91)
+    # The first page: the artwork, darker where the sections (top) and the two games (foot) are.
+    a = 1 - (1 - (1 - smooth(y, 0.03, 0.13)) * 0.88) * (1 - smooth(y + n * 0.04, 0.60, 0.80) * 0.86)
+    ink = np.array([9, 10, 16.0])
+    save(np.asarray(art, float) * (1 - a[..., None]) + ink * a[..., None], 'home.jpg')
+    # The options' pages: out of focus and dark, still ember at the left and ice at the right.
+    soft = np.asarray(art.filter(ImageFilter.GaussianBlur(26)), float)
+    middle = smooth(x, 0.10, 0.24) * (1 - smooth(x, 0.76, 0.90))
+    a = np.clip(0.50 + middle * 0.30 + (1 - smooth(y, 0.03, 0.13)) * 0.30 + smooth(y, 0.80, 0.95) * 0.22, 0, 0.95)
+    save(soft * (1 - a[..., None]) + ink * a[..., None], 'page.jpg')
 
-    # Over the running game for the F1 menu: dark at the top (the sections) and right (the options).
-    w, h = 960, 540; x, y = grid(w, h); n = noise(w, h, 150, 5) - 0.5
-    right = smooth(x + n * 0.16, 0.36, 0.66) * 0.90
-    top = (1 - smooth(y + n * 0.05, 0.05, 0.17)) * 0.90
-    foot = smooth(y + n * 0.05, 0.86, 0.99) * 0.75
-    smoke(np.maximum(1 - (1 - right) * (1 - top) * (1 - foot), 0.22), 'menu.png')
+    # Over the running game for the F1 menu: dark behind the options in the middle, bands at the top and foot.
+    w, h = 960, 540; x, y = grid(w, h)
+    middle = smooth(x, 0.06, 0.22) * (1 - smooth(x, 0.78, 0.94)) * 0.80
+    top = (1 - smooth(y, 0.08, 0.16)) * 0.92; foot = smooth(y, 0.76, 0.86) * 0.92
+    smoke(np.maximum(1 - (1 - middle) * (1 - top) * (1 - foot), 0.34), 'menu.png', (8, 9, 14))
 
-    # A pop-up's box, its edge a little soft and uneven.
-    w, h = 512, 384; x, y = grid(w, h); n = noise(w, h, 40, 7) - 0.5
-    d = np.minimum(np.minimum(x * w, (1 - x) * w), np.minimum(y * h, (1 - y) * h))
-    smoke(smooth(d + n * 14, 3, 22) * 0.96, 'box.png')
+    # A pop-up's box: cut corners and a thin bright edge inside.
+    w, h = 512, 384; px, py = np.mgrid[0:h, 0:w][1] + 0.5, np.mgrid[0:h, 0:w][0] + 0.5
+    fx, fy = np.minimum(px, w - px), np.minimum(py, h - py)
+    d = np.minimum(np.minimum(fx, fy), (fx + fy - 34) / 1.414) - 6
+    box = np.zeros((h, w, 4)); line = smooth(d, 5, 6.5) * (1 - smooth(d, 7.5, 9)) * 0.75
+    box[..., :3] = np.array([13, 14, 21]) * (1 - line[..., None]) + np.array([196, 170, 118]) * line[..., None]
+    box[..., 3] = smooth(d, 0, 1.6) * 0.96 * 255
+    Image.fromarray(box.astype(np.uint8)).save(os.path.join(OUT, 'box.png'), optimize=True)
 
-    # The chosen line's bar, from nothing at the left to solid; a button's plate, solid. White: coloured when drawn.
-    w, h = 512, 48; x, y = grid(w, h); r = np.random.default_rng(9)
-    grain = 1 - 0.10 * noise(w, h, 7, 11, 3) - 0.05 * r.random((h, w)); line = 1 - 0.10 * noise(1, h, 5, 13, 2)
-    edge = smooth(np.minimum(y, 1 - y) * h + (noise(w, h, 9, 15) - 0.5) * 2.4, 0.4, 2.0)
-    white(np.clip(x / 0.72, 0, 1) ** 1.15 * grain * line * edge, 'stroke.png')
-    side = smooth(np.minimum(x, 1 - x) * w + (noise(w, h, 9, 17) - 0.5) * 3, 0.5, 3.0)
-    white(grain * line * edge * side, 'bar.png')
+    # The chosen line: a blade. Its point is at the right, its edge is bright, and it fades out at the left.
+    # White: coloured when drawn. soul.png is the same in ember and ice, for the launcher.
+    w, h = 768, 64; x, y = grid(w, h); v = np.abs(y - 0.5) * 2
+    tip = np.clip((1 - x) * w / (h * 0.9), 0, 1)
+    shape = smooth(tip - v, -0.01, 0.05) * smooth(1 - v, 0.0, 0.05)
+    ridge = 0.80 + 0.20 * (y < 0.5) - 0.22 * smooth(y, 0.5, 1.0)
+    fade = np.clip(x / 0.35, 0, 1) ** 0.8
+    white(shape * ridge * fade * 0.96, 'stroke.png')
+    soul = np.zeros((h, w, 4)); t = smooth(x, 0.10, 0.92)[..., None]
+    body = np.array([176, 62, 14]) * (1 - t) + np.array([28, 92, 178]) * t
+    shine = np.array([255, 190, 96]) * (1 - t) + np.array([170, 220, 255]) * t
+    edge = (np.exp(-((y - 0.5) * h / 1.4) ** 2) * 0.30 + (1 - smooth(tip - v, 0.02, 0.12)) * 0.75)[..., None]
+    soul[..., :3] = np.clip((body * (1 - edge) + shine * edge) * (0.82 + 0.18 * ridge[..., None]), 0, 255)
+    soul[..., 3] = shape * fade * 245
+    Image.fromarray(soul.astype(np.uint8)).save(os.path.join(OUT, 'soul.png'), optimize=True)
+
+    # A button's plate: cut corners, lit from above. White as well.
+    w, h = 384, 72; px, py = np.mgrid[0:h, 0:w][1] + 0.5, np.mgrid[0:h, 0:w][0] + 0.5
+    fx, fy = np.minimum(px, w - px), np.minimum(py, h - py)
+    d = np.minimum(np.minimum(fx, fy), (fx + fy - 18) / 1.414)
+    white(smooth(d, 0.2, 1.8) * np.where(d < 4, 1.0, 0.80 - 0.18 * py / h), 'bar.png')
 
 
 main()

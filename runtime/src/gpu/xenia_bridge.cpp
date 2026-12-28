@@ -467,8 +467,7 @@ namespace
     // The menu's narrow letters (gameart.h), in several sizes, over the font the
     // rest comes from. They are added to the fonts' picture as they are.
     struct GameLetter { ImFont* font; int rect; const scc::gameart::Glyph* from; };
-    std::vector<std::pair<float, ImFont*>> s_gameFonts;   // by size, smallest first
-    ImFont* s_wornFont = nullptr;                         // scratched, for headings
+    std::vector<std::pair<float, ImFont*>> s_gameFonts, s_serifFonts;   // by size, smallest first; serif: names and headings
     void LoadGameLetters(ImGuiIO& io)
     {
         const auto& art = scc::gameart::Get();
@@ -487,7 +486,7 @@ namespace
         static const ImWchar kRest[] = { 0x0020, 0x0020, 0x2013, 0x2026, 0x2190, 0x2193, 0 };
         std::vector<GameLetter> letters;
         std::vector<scc::gameart::Face> faces = art.faces;
-        faces.push_back(art.worn);
+        faces.insert(faces.end(), art.serif.begin(), art.serif.end());
         for (const auto& face : faces)
         {
             ImFont* font = io.Fonts->AddFontFromFileTTF(base, face.em, nullptr, kRest);
@@ -528,8 +527,8 @@ namespace
                     g.X0 *= 0.82f, g.X1 *= 0.82f, g.AdvanceX *= 0.82f;
             font->BuildLookupTable();
         }
-        s_wornFont = s_gameFonts.back().second;
-        s_gameFonts.pop_back();
+        s_serifFonts.assign(s_gameFonts.begin() + std::ptrdiff_t(art.faces.size()), s_gameFonts.end());
+        s_gameFonts.resize(art.faces.size());
         scc::renderer_host::Log("Overlay: the menu's letters loaded");
     }
     // Once the fonts are drawn: their letters narrower, the same pictures.
@@ -950,7 +949,7 @@ namespace
                 dl->AddText(ImVec2(s_valueX + ImGui::GetFontSize() * 1.4f, s_rowAt.y - ImGui::GetFontSize() * 1.48f),
                             kWhite, summary);
                 if (total)
-                    dl->AddLine(at, ImVec2(at.x + s_valueW * score / total, at.y), kIce, std::max(2.0f, ImGui::GetFontSize() * 0.15f));
+                    dl->AddLine(at, ImVec2(at.x + s_valueW * score / total, at.y), kSoulLit, std::max(2.0f, ImGui::GetFontSize() * 0.15f));
             }
             bool popups = scc::options::AchievementPopups();
             if (RowCheck("Pop-ups", &popups, "Shows a pop-up when you unlock an achievement."))
@@ -1002,7 +1001,7 @@ namespace
             namespace kb = scc::keybinds;
             static int capture = -1;
             static bool held[kb::kKeyCount];
-            const bool openKeys = ImGui::CollapsingHeader("Keyboard and mouse bindings");
+            const bool openKeys = ImGui::CollapsingHeader("Key bindings");
             Stop();
             if (!openKeys)
             {
@@ -1055,6 +1054,8 @@ namespace
                 }
                 ImGui::EndTable();
             }
+            if (GAME_SC)   // no mouse in a fight
+                return;
             // Mouse buttons: each presses a controller button.
             ImGui::Spacing();
             ImGui::TextDisabled("Mouse buttons");
@@ -1222,17 +1223,17 @@ namespace
             st.ItemInnerSpacing = ImVec2(6, 4);
             st.WindowTitleAlign = ImVec2(0.5f, 0.5f);
             ImVec4* c = st.Colors;
-            // Smoke, sand and rust red (as launcher/theme.h).
+            // Night, silver and gold (as launcher/theme.h), with the game's own colour: ember for IV, ice for V.
             auto rgb = [](int r, int g, int b, float a = 1.0f) { return ImVec4(r / 255.0f, g / 255.0f, b / 255.0f, a); };
-            const ImVec4 bg = rgb(20, 19, 19, 0.97f), panel = rgb(52, 47, 43), panelHi = rgb(150, 36, 12),
-                         accent = rgb(178, 42, 12), accentHi = rgb(224, 74, 32), text = rgb(222, 218, 206),
-                         dim = rgb(172, 165, 145), deep = rgb(120, 30, 10);
+            const ImVec4 bg = rgb(13, 14, 21, 0.97f), panel = rgb(44, 48, 64), panelHi = GAME_SC4 ? rgb(150, 62, 18) : rgb(30, 84, 160),
+                         accent = GAME_SC4 ? rgb(206, 90, 26) : rgb(46, 118, 214), accentHi = GAME_SC4 ? rgb(255, 160, 76) : rgb(132, 198, 255),
+                         text = rgb(226, 230, 240), dim = rgb(160, 167, 186), deep = GAME_SC4 ? rgb(110, 42, 12) : rgb(20, 56, 112);
             c[ImGuiCol_Text] = text;
             c[ImGuiCol_TextDisabled] = dim;
             c[ImGuiCol_WindowBg] = bg;
             c[ImGuiCol_ChildBg] = ImVec4(0, 0, 0, 0);
-            c[ImGuiCol_PopupBg] = rgb(20, 19, 19, 0.98f);
-            c[ImGuiCol_Border] = rgb(96, 92, 90, 0.6f);
+            c[ImGuiCol_PopupBg] = rgb(13, 14, 21, 0.98f);
+            c[ImGuiCol_Border] = rgb(150, 132, 94, 0.6f);
             c[ImGuiCol_FrameBg] = panel;
             c[ImGuiCol_FrameBgHovered] = panelHi;
             c[ImGuiCol_FrameBgActive] = panelHi;
@@ -1248,7 +1249,7 @@ namespace
             c[ImGuiCol_Header] = deep;
             c[ImGuiCol_HeaderHovered] = panelHi;
             c[ImGuiCol_HeaderActive] = deep;
-            c[ImGuiCol_Separator] = rgb(96, 92, 90);
+            c[ImGuiCol_Separator] = rgb(84, 90, 112);
             c[ImGuiCol_Tab] = ImVec4(0, 0, 0, 0);
             c[ImGuiCol_TabHovered] = panelHi;
             c[ImGuiCol_TabActive] = deep;
@@ -1265,14 +1266,15 @@ namespace
         }
 
         // ---- Drawing in the style of the game's own menus ----
-        // Dark smoke the game shows through, narrow capitals in sand (gameart.h) set to the right, the
-        // chosen line on a rust red bar with a white mark at its end. The same as the launcher's
-        // (menu_ui.h). The pictures: tools/make_menu_art.py.
-        static constexpr ImU32 kBlack = IM_COL32(0, 0, 0, 255), kSilver = IM_COL32(158, 152, 132, 255), kBone = IM_COL32(208, 201, 175, 255),
-                               kWhite = IM_COL32(255, 255, 255, 255), kIce = IM_COL32(214, 62, 24, 255), kOff = IM_COL32(112, 108, 98, 255),
-                               kRed = IM_COL32(178, 42, 12, 255), kTrack = IM_COL32(74, 70, 66, 255), kHeading = IM_COL32(176, 169, 145, 255),
-                               kHelpInk = IM_COL32(214, 212, 204, 255), kInk = IM_COL32(44, 40, 37, 235), kMark = IM_COL32(40, 33, 31, 255),
-                               kValue = IM_COL32(208, 206, 200, 255);
+        // The game shows through at the sides; names in serif capitals and gold headings, as the games' own
+        // menu titles, and the chosen line on a blade: ember in SoulCalibur IV, ice in V. The launcher
+        // (menu_ui.h) has the same with both colours. The pictures: tools/make_menu_art.py.
+        static constexpr ImU32 kBlack = IM_COL32(0, 0, 0, 255), kSilver = IM_COL32(176, 182, 198, 255), kBone = IM_COL32(216, 219, 228, 255),
+                               kWhite = IM_COL32(255, 255, 255, 255), kOff = IM_COL32(98, 102, 116, 255), kTrack = IM_COL32(56, 60, 76, 255),
+                               kHeading = IM_COL32(232, 200, 134, 255), kHelpInk = IM_COL32(206, 212, 226, 255), kInk = IM_COL32(52, 57, 76, 245),
+                               kValue = IM_COL32(208, 212, 224, 255),
+                               kSoul = GAME_SC4 ? IM_COL32(196, 84, 24, 255) : IM_COL32(38, 108, 206, 255),
+                               kSoulLit = GAME_SC4 ? IM_COL32(236, 124, 44, 255) : IM_COL32(74, 156, 250, 255);
         static ImU32 Fade(ImU32 c, float a)
         {
             return (c & ~IM_COL32_A_MASK) | (ImU32(((c >> IM_COL32_A_SHIFT) & 0xFF) * std::clamp(a, 0.0f, 1.0f)) << IM_COL32_A_SHIFT);
@@ -1290,18 +1292,27 @@ namespace
                 dl->AddRectFilled(lo, hi, Fade(col, 0.6f));
         }
         // Behind a pop-up's name.
-        static void Lit(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float a = 1.0f) { Art(dl, "bar", lo, hi, Fade(kRed, a)); }
-        // The mark at a line's end, x: its right side.
-        static void Mark(ImDrawList* dl, float x, float mid, float high, ImU32 col) { dl->AddRectFilled(ImVec2(x - high * 0.33f, mid - high * 0.5f), ImVec2(x, mid + high * 0.5f), col); }
+        static void Lit(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float a = 1.0f) { Art(dl, "bar", lo, hi, Fade(kSoul, a)); }
+        // A thin gold line that fades out, away from x, and a small diamond at x.
+        static void Ornament(ImDrawList* dl, float x, float y, float length, float em, int dir)
+        {
+            const float r = em * 0.26f, half = std::max(1.0f, em * 0.06f);
+            const ImU32 none = Fade(kHeading, 0);
+            if (dir > 0)
+                Across(dl, ImVec2(x, y - half), ImVec2(x + length, y + half), kHeading, none);
+            else
+                Across(dl, ImVec2(x - length, y - half), ImVec2(x, y + half), none, kHeading);
+            dl->AddQuadFilled(ImVec2(x - r, y), ImVec2(x, y - r), ImVec2(x + r, y), ImVec2(x, y + r), kHeading);
+        }
         // A pop-up's dark box, a little larger than its inside.
         static void Panel(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float em, int alpha = 255)
         {
             Art(dl, "box", ImVec2(lo.x - em * 0.7f, lo.y - em * 0.7f), ImVec2(hi.x + em * 0.7f, hi.y + em * 0.7f), IM_COL32(255, 255, 255, alpha));
         }
-        // A button: dark, red when chosen.
+        // A button: dark, in the game's colour when chosen.
         static void Key(ImDrawList* dl, ImVec2 lo, ImVec2 hi, bool hot, bool onRow = false)
         {
-            Art(dl, "bar", lo, hi, hot ? kRed : onRow ? IM_COL32(58, 53, 49, 255) : kInk);
+            Art(dl, "bar", lo, hi, hot ? kSoul : kInk);
         }
         static ImFont* TitleFont(float size)
         {
@@ -1311,6 +1322,14 @@ namespace
             if (!s_gameFonts.empty())
                 return s_gameFonts.back().second;
             return size < kOverlayFontPx * 0.8f && s_fontTitleSmall ? s_fontTitleSmall : s_fontTitle ? s_fontTitle : ImGui::GetFont();
+        }
+        // The serif letters, for capitals; null if they aren't there.
+        static ImFont* Serif(float size)
+        {
+            for (auto& [em, font] : s_serifFonts)
+                if (em >= size * 0.85f)
+                    return font;
+            return s_serifFonts.empty() ? nullptr : s_serifFonts.back().second;
         }
         static std::string Upper(const char* text)
         {
@@ -1340,13 +1359,12 @@ namespace
         // middle of the capitals. Returns the width; with no draw list it only measures. room:
         // the most it may take (smaller letters if it would take more).
         static float Lettered(ImDrawList* dl, float size, ImVec2 at, ImU32 col, const char* text, float room = 0) { return Letters(dl, size, at, col, text, room, false); }
-        // In capitals, at.x: the right end.
-        static float Capitals(ImDrawList* dl, float size, ImVec2 at, ImU32 col, const char* text, float room = 0, ImFont* font = nullptr)
+        // Serif capitals. at.x: the left end, or with middle the middle.
+        static float Capitals(ImDrawList* dl, float size, ImVec2 at, ImU32 col, const char* text, bool middle = false)
         {
-            float w = Letters(nullptr, size, at, col, text, 0, true, font);
-            if (room > 0 && w > room)
-                size *= room / w, w = room;
-            return Letters(dl, size, ImVec2(at.x - w, at.y), col, text, 0, true, font);
+            if (middle)
+                at.x -= Letters(nullptr, size, at, col, text, 0, true, Serif(size)) * 0.5f;
+            return Letters(dl, size, at, col, text, 0, true, Serif(size));
         }
         static float Letters(ImDrawList* dl, float size, ImVec2 at, ImU32 col, const char* text, float room, bool capitals, ImFont* font = nullptr)
         {
@@ -1388,7 +1406,7 @@ namespace
                                       ImVec2(c.x - dir * s * 0.55f + o, c.y + s * 0.85f + o), o > 0 ? IM_COL32(0, 0, 0, 160) : col);
         }
 
-        // ---- Option rows: the value, and the name at the right; the chosen row is lit ----
+        // ---- Option rows: the name, and its value at the right; the chosen row is lit ----
         static float RowHigh(float em) { return em * 2.1f; }
         static inline ImVec2 s_rowAt;            // the next row's top left
         static inline float s_rowWidth = 0, s_valueX = 0, s_valueW = 0;
@@ -1427,13 +1445,13 @@ namespace
             if (s_rowLit && help)
                 s_hint = help;
             ImDrawList* dl = ImGui::GetWindowDrawList();
-            const float split = lo.x + s_rowWidth * 0.46f, mid = (lo.y + hi.y) * 0.5f, high = em * 1.72f;
+            const float split = lo.x + s_rowWidth * 0.54f, mid = (lo.y + hi.y) * 0.5f, high = em * 1.9f;
+            dl->AddRectFilled(ImVec2(lo.x + em * 0.8f, std::floor(hi.y) - std::max(1.0f, std::floor(u * 0.5f))), ImVec2(hi.x - em * 0.8f, std::floor(hi.y)), Fade(kSilver, 0.16f));
             if (s_rowLit)
-                Art(dl, "stroke", ImVec2(split + em * 0.4f, mid - high * 0.5f), ImVec2(hi.x, mid + high * 0.5f), kRed);
-            Mark(dl, hi.x - em * 0.2f, mid, high * 0.78f, s_rowLit ? kWhite : kMark);
-            Capitals(dl, em * 1.32f, ImVec2(hi.x - em * 1.35f, mid), s_rowLit ? kWhite : kBone, label, hi.x - split - em * 2.0f);
-            s_valueX = lo.x + em * 0.35f;
-            s_valueW = split - s_valueX;
+                Art(dl, "stroke", ImVec2(lo.x, mid - high * 0.5f), ImVec2(hi.x, mid + high * 0.5f), kSoul);
+            Lettered(dl, em * 1.24f, ImVec2(lo.x + em * 1.1f, mid), s_rowLit ? kWhite : kBone, label, split - lo.x - em * 1.6f);
+            s_valueX = split;
+            s_valueW = hi.x - em * 1.6f - split;
             ImGui::SetCursorScreenPos(ImVec2(s_valueX, lo.y + (h - ImGui::GetFrameHeight()) * 0.5f));
             s_rowAt.y = hi.y + u;
         }
@@ -1559,7 +1577,7 @@ namespace
             return changed;
         }
 
-        // A bar, red as far as the value, and the number at its right.
+        // A bar, bright as far as the value, and the number at its right.
         static bool Slider(const char* id, int* v, int lo, int hi, const char* format = "%d")
         {
             float em = ImGui::GetFontSize(), side = em * 0.75f, w = s_valueW - em * 4.6f - side * 2;
@@ -1585,7 +1603,7 @@ namespace
             const float thick = em * 0.17f;
             dl->AddRectFilled(ImVec2(x0 + 1, y - thick + 1), ImVec2(x1 + 1, y + thick + 1), IM_COL32(0, 0, 0, 130));
             dl->AddRectFilled(ImVec2(x0, y - thick), ImVec2(x1, y + thick), kTrack);
-            dl->AddRectFilled(ImVec2(x0, y - thick), ImVec2(x, y + thick), kRed);
+            dl->AddRectFilled(ImVec2(x0, y - thick), ImVec2(x, y + thick), kHeading);
             dl->AddRectFilled(ImVec2(x - em * 0.2f, y - half), ImVec2(x + em * 0.2f, y + half), kWhite);
             char text[32];
             std::snprintf(text, sizeof(text), format, *v);
@@ -1799,7 +1817,7 @@ namespace
             float tx = a.x + em * 0.6f - std::max(0.0f, tw - room);
             dl->AddText(ImGui::GetFont(), em * 1.25f, ImVec2(tx, a.y + em * 0.35f), kWhite, text.c_str());
             if (std::fmod(ImGui::GetTime(), 1.0) < 0.6)
-                dl->AddRectFilled(ImVec2(tx + tw + em * 0.1f, a.y + em * 0.4f), ImVec2(tx + tw + em * 0.2f, b.y - em * 0.4f), kIce);
+                dl->AddRectFilled(ImVec2(tx + tw + em * 0.1f, a.y + em * 0.4f), ImVec2(tx + tw + em * 0.2f, b.y - em * 0.4f), kSoulLit);
             dl->PopClipRect();
             char count[32];
             std::snprintf(count, sizeof(count), "%zu / %u", s_text.size(), r.maxLength);
@@ -1900,14 +1918,10 @@ namespace
             if (!BeginRows("general"))
                 return;
             {
-                static const int kIds[] = { 0, 1, 3, 6 };
-                static const char* kNames[] = { "Automatic (Windows)", "English", "Deutsch", "Italiano" };
-                int setting = scc::options::LanguageSetting(), pick = 0;
-                for (int i = 0; i < 4; i++)
-                    if (kIds[i] == setting)
-                        pick = i;
-                if (RowCombo("Language", &pick, kNames, 4, "Text in the menus and subtitles. Takes effect at the next start."))
-                    scc::options::SetLanguage(kIds[pick]);
+                static const char* kNames[] = { "Automatic (Windows)", "English", "Japanese", "Deutsch", "Fran\xC3\xA7" "ais", "Espa\xC3\xB1ol", "Italiano", "Korean" };
+                int pick = std::clamp(scc::options::LanguageSetting(), 0, 7);
+                if (RowCombo("Language", &pick, kNames, 8, "Text in the menus and subtitles. A disc without the language shows English. Takes effect at the next start."))
+                    scc::options::SetLanguage(pick);
             }
 #if GAME_DWG3
             {
@@ -1919,12 +1933,11 @@ namespace
 #endif
 #if !GAME_FNC
             {
-                static const char* kNames[] = { "Automatic", "A B X Y", "PlayStation", "Keyboard / mouse" };
+                static const char* kNames[] = { "Automatic", "A B X Y", "PlayStation", "Keyboard" };
                 int pick = scc::options::ButtonPrompts();
-                if (RowCombo("Button prompts", &pick, kNames, 4,
+                if (RowCombo("Button pictures", &pick, kNames, 4,
 #if GAME_FR || GAME_LP2 || GAME_QT || GAME_VBFA || GAME_AFRO || GAME_DTR || GAME_SOTL || GAME_SC
-                             "Automatic: whatever you used last. Keyboard and mouse keys, PlayStation symbols for a "
-                             "PlayStation controller, A B X Y for any other. Changes straight away."))
+                             "Automatic follows what you play with. Changes straight away."))
 #else
                              "Automatic: keyboard and mouse with no controller connected at startup, PlayStation "
                              "symbols with a PlayStation controller, A B X Y otherwise. Takes effect at the next start."))
@@ -1946,7 +1959,7 @@ namespace
                 scc::options::SetSkipIntro(skip);
             bool backups = scc::options::SaveBackups();
             if (RowCheck("Back up saves at start", &backups,
-                         "Each start copies the saves and achievements to game\\hdd\\save-backups; the last 10 are kept."))
+                         "Each start copies the saves and achievements to the save-backups folder; the last 10 are kept."))
                 scc::options::SetSaveBackups(backups);
             EndRows();
         }
@@ -2041,9 +2054,9 @@ namespace
             {
                 static const char* const kNames[] = { "16:9 (original)", "Automatic", "21:9", "32:9" };
                 int pick = scc::options::Ultrawide();
-                if (RowCombo("Picture shape", &pick, kNames, 4, "Wider screens see more at the sides. Menus stay in the middle. Sharpest after a restart."))
+                if (RowCombo("Picture shape", &pick, kNames, 4, "Fights show more at the sides on wider screens. Health bars and menus stay in the middle."))
                     scc::options::SetUltrawide(pick);
-                if (pick)
+                if (pick && !GAME_SC)
                 {
                     bool scenes = scc::options::UltrawideScenes();
                     if (RowCheck("Wide story scenes", &scenes, "Off: story scenes stay 16:9. The sets of a few end just outside the original picture."))
@@ -2082,7 +2095,7 @@ namespace
                     scc::options::SetFov(pick);
             }
 #endif
-#if GAME_DS || GAME_FR || GAME_JWSH || GAME_LP2 || GAME_DWG3 || GAME_QT || GAME_VBFA || GAME_AFRO || GAME_DTR || GAME_SOTL || GAME_SC
+#if GAME_DS || GAME_FR || GAME_JWSH || GAME_LP2 || GAME_DWG3 || GAME_QT || GAME_VBFA || GAME_AFRO || GAME_DTR || GAME_SOTL
             {
                 int fov = scc::options::CameraFov(), pick = fov;
 #if GAME_DWG3
@@ -2105,7 +2118,7 @@ namespace
                     scc::options::SetCameraFov(pick);
             }
 #endif
-#if GAME_QT || GAME_DTR || GAME_SOTL || GAME_SC
+#if GAME_QT || GAME_DTR || GAME_SOTL
             {
                 int aim = scc::options::AimView(), pick = aim;
                 Row("View while aiming", "100% is the game's own zoom. Higher zooms in less when you hold aim.");
@@ -2172,6 +2185,7 @@ namespace
                 Effects e = was;
                 Row("Glow", "The glow round bright things. 100% is the game's own.");
                 Slider("##glow", &e.glow, 0, 100, "%d%%");
+#if !GAME_SC
                 Row("Motion blur", "How much a moving camera blurs the picture. 100% is the game's own.");
                 Slider("##motion", &e.motion, 0, 100, "%d%%");
                 Row("Distance blur", "How blurred things far away are. 100% is the game's own.");
@@ -2180,6 +2194,7 @@ namespace
                 Slider("##coloureffects", &e.colour, 0, 100, "%d%%");
                 Row("Camera shake", "How much hits and explosions shake the camera. 100% is the game's own.");
                 Slider("##shake", &e.shake, 0, 100, "%d%%");
+#endif
                 if (std::memcmp(&was, &e, sizeof(e)))
                     SetEffects(e);
             }
@@ -2334,7 +2349,7 @@ namespace
                     Note(text);
                 }
             }
-#else
+#elif !GAME_SC   // both games run at 60, one step of a fight a picture
             {
                 // Choices, then "Custom" with a slider for any other rate.
                 static const int kRates[] = { 30, 40, 60, 120, 144, 165, 240, 360 };
@@ -2383,7 +2398,7 @@ namespace
                 }
             }
 #endif
-#if !GAME_JWSH && !GAME_DWG3
+#if !GAME_JWSH && !GAME_DWG3 && !GAME_SC
             bool videoMode = scc::options::VideoMode();
             if (RowCheck("Videos at 30 FPS", &videoMode, "Only while a full-screen video plays. Avoids flicker."))
                 scc::options::SetVideoMode(videoMode);
@@ -2393,6 +2408,11 @@ namespace
             if (RowCheck("Cutscenes at 30 FPS", &cutsceneFps, "In-game cutscenes as on the console, which keeps speech in sync."))
                 scc::options::SetCutsceneFps30(cutsceneFps);
 #endif
+            bool cache = scc::options::ShaderCache(), first = scc::options::ShaderPreload();
+            if (RowCheck("Shader cache", &cache, "Keeps shaders between runs: less stutter after the first time. Takes effect at the next start."))
+                scc::options::SetShaderCache(cache);
+            if (RowCheck("Build shaders first", &first, "Builds all cached shaders before the game starts. Slower to start, smoother to play."))
+                scc::options::SetShaderPreload(first);
             bool asyncShaders = scc::options::AsyncShaders();
             if (RowCheck("Don't wait for shaders", &asyncShaders,
                          "Less stutter the first time something is drawn; an object may appear a moment late instead."))
@@ -2440,10 +2460,18 @@ namespace
                     any = true;
                 }
             if (!any)
-                ImGui::TextDisabled("No controller connected - keyboard and mouse");
+                ImGui::TextDisabled("No controller connected - keyboard");
             ImGui::Spacing();
             if (BeginRows("controls"))
             {
+#if GAME_SC
+                {
+                    static const char* kNames[] = { "Nobody", "The second controller", "The keyboard" };
+                    int pick = scc::options::PlayerTwo();
+                    if (RowCombo("Player 2 on this PC", &pick, kNames, 3, "Nobody: every controller plays as player 1. The keyboard: player 1 has a controller, player 2 the keys."))
+                        scc::options::SetPlayerTwo(pick);
+                }
+#endif
                 bool vibration = scc::options::Vibration();
                 if (RowCheck("Vibration", &vibration, "Controller rumble."))
                     scc::options::SetVibration(vibration);
@@ -2453,12 +2481,12 @@ namespace
                     scc::options::SetSplitScreen(split);
 #endif
                 int dead = scc::options::StickDeadzoneLeft(), deadPick = dead;
-                Row("Left stick dead zone", "Turn it up if you drift without touching the stick. 0 is the game's own.");
+                Row("Left stick dead zone", "Turn it up if your fighter moves by themselves. 0 is the game's own.");
                 Slider("##deadl", &deadPick, 0, 50, "%d%%");
                 if (deadPick != dead)
                     scc::options::SetStickDeadzoneLeft(deadPick);
                 dead = deadPick = scc::options::StickDeadzoneRight();
-                Row("Right stick dead zone", "Turn it up if the camera turns by itself. 0 is the game's own.");
+                Row("Right stick dead zone", "The same for the right stick. 0 is the game's own.");
                 Slider("##deadr", &deadPick, 0, 50, "%d%%");
                 if (deadPick != dead)
                     scc::options::SetStickDeadzoneRight(deadPick);
@@ -2470,6 +2498,7 @@ namespace
                 if (RowCheck("Infinite ammo", &ammo, "For testing: the game's own cheat."))
                     scc::options::SetInfiniteAmmo(ammo);
 #endif
+#if !GAME_SC
                 bool aim = scc::options::MouseAim();
                 if (RowCheck("Mouse aim", &aim, "The mouse turns the camera and aims. F1 or Alt+Tab frees the cursor."))
                     scc::options::SetMouseAim(aim);
@@ -2481,7 +2510,8 @@ namespace
                 bool invert = scc::options::MouseInvertY();
                 if (RowCheck("Invert mouse Y", &invert, "Moving the mouse up looks down."))
                     scc::options::SetMouseInvertY(invert);
-#if GAME_DS || GAME_FR || GAME_JWSH || GAME_LP2 || GAME_QT || GAME_VBFA || GAME_AFRO || GAME_DTR || GAME_SOTL || GAME_SC
+#endif
+#if GAME_DS || GAME_FR || GAME_JWSH || GAME_LP2 || GAME_QT || GAME_VBFA || GAME_AFRO || GAME_DTR || GAME_SOTL
                 bool native = scc::options::MouseNative();
                 if (RowCheck("Native mouse look", &native,
                              "The mouse turns the camera directly by an angle (no stick dead zone, acceleration or "
@@ -2634,6 +2664,10 @@ namespace
                 { "One-hit kills", "Any hit of yours kills an enemy.", scc::options::OneHitKills, scc::options::SetOneHitKills },
                 { "Endless ammo", "Guns and grenades never run out or need reloading.", scc::options::InfiniteAmmo, scc::options::SetInfiniteAmmo },
                 { "Unlock all chapters", "Every chapter in Select Chapter. This stays in your save, also when you turn it off again.", scc::options::UnlockChapters, scc::options::SetUnlockChapters },
+#elif GAME_SC
+                { "No damage", "Player 1 loses no health.", scc::options::GodMode, scc::options::SetGodMode },
+                { "One-hit K.O.", "Any hit of player 1's wins the round.", scc::options::OneHitKills, scc::options::SetOneHitKills },
+                { "Stop the clock", "A round never runs out of time.", scc::options::StopClock, scc::options::SetStopClock },
 #else
                 { "God mode", "Hits take no health off you. Turn it off for the first boss: the story needs you to lose.", scc::options::GodMode, scc::options::SetGodMode },
                 { "One-hit kills", "Any hit of yours kills an enemy. Turn it off if a boss fight gets stuck.", scc::options::OneHitKills, scc::options::SetOneHitKills },
@@ -2653,8 +2687,8 @@ namespace
         void DrawSettings(ImGuiIO& io, float scale)
         {
             // In the look of the game's own menus (Drawing, above): the sections along the top (the
-            // controller's "ring" in the code below), the options at the right under the open one's
-            // name, a line of help and the buttons at the foot. It has the middle 16:9 of the screen.
+            // controller's "ring" in the code below), the open one's name and its options in the middle,
+            // a line of help and the buttons at the foot. It has the middle 16:9 of the screen.
             ApplyStyle(scale);
             const float em = ImGui::GetFontSize(), u = std::max(1.0f, em / 16.0f);
             ImVec2 size(std::min(io.DisplaySize.x, io.DisplaySize.y * 16 / 9), io.DisplaySize.y);
@@ -2690,12 +2724,12 @@ namespace
 
             struct Section { const char* name; const char* hint; std::function<void()> draw; };
             const Section sections[] = {
-                { "General", "Language, button prompts and saves.", [&] { TabGeneral(); } },
-                { "Display", "Window, resolution, field of view and V-Sync.", [&] { TabDisplay(); } },
+                { "General", "Language, button pictures and saves.", [&] { TabGeneral(); } },
+                { "Display", "Window, resolution, the picture's shape and V-Sync.", [&] { TabDisplay(); } },
                 { "Graphics", "Anti-aliasing, scaling and the look of the picture.", [&] { TabGraphics(); } },
-                { "Effects", "The game's own blur, glow and shake, and looks laid over the picture.", [&] { TabEffects(); } },
-                { "Performance", "Frame rate and shader loading.", [&] { TabPerformance(); } },
-                { "Controls", "Controller, mouse and keyboard.", [&] { TabControls(); } },
+                { "Effects", "The game's own glow, and looks laid over the picture.", [&] { TabEffects(); } },
+                { "Performance", "Shader loading. The game runs at 60 FPS, the speed it was made for.", [&] { TabPerformance(); } },
+                { "Controls", "Controllers, the keyboard, and who plays player 2.", [&] { TabControls(); } },
 #if GAME_LP2
                 { "Cheats", "God mode, ammo, thermal energy and the Battle Gauge.", [&] { TabCheats(); } },
 #endif
@@ -2734,15 +2768,19 @@ namespace
             // On a screen too small for it the page is squeezed; everything keeps its place on it.
             const float ex = size.x / 56, ey = size.y / 33;
             auto at = [&](float x, float y) { return ImVec2(wp.x + x * ex, wp.y + y * ey); };
-            const ImVec2 bodyLo = at(28.6f, 7.0f), bodyHi = at(53.8f, 27.4f);
+            const ImVec2 bodyLo = at(11.6f, 7.1f), bodyHi = at(44.4f, 27.0f);
 
             // ---- The page and its heading ----
             dl->PushClipRectFullScreen();
             Art(dl, "menu", ImVec2(0, 0), io.DisplaySize);
             dl->PopClipRect();
             {
-                Capitals(dl, em * 2.2f, at(53.5f, 5.4f), kHeading, sections[s_tabCurrent].name, 0, s_wornFont);
-                Lettered(dl, em * 1.1f, at(2.1f, 29.2f), kWhite, "SoulCalibur Collection Recompiled  " SCC_VERSION_SHOWN);
+                const float half = Capitals(nullptr, em * 2.3f, wp, 0, sections[s_tabCurrent].name) * 0.5f;
+                const ImVec2 middle = at(28, 5.0f);
+                Capitals(dl, em * 2.3f, middle, kHeading, sections[s_tabCurrent].name, true);
+                Ornament(dl, middle.x + half + em * 1.3f, middle.y, 10 * ex, em, 1);
+                Ornament(dl, middle.x - half - em * 1.3f, middle.y, 10 * ex, em, -1);
+                Lettered(dl, em * 0.95f, at(2.1f, 29.3f), kSilver, (std::string(SC_GAME_NAME) + "  " SCC_VERSION_SHOWN).c_str());
                 const float close = em * 1.6f;
                 const ImVec2 x = at(53.6f, 1.6f);
                 ImGui::SetCursorScreenPos(ImVec2(x.x - close * 0.5f, x.y - close * 0.5f));
@@ -2750,22 +2788,26 @@ namespace
                 if (ImGui::InvisibleButton("##close", ImVec2(close, close)))
                     open = false;
                 ImGui::PopItemFlag();
-                const ImU32 col = ImGui::IsItemHovered() ? kIce : kWhite;
+                const ImU32 col = ImGui::IsItemHovered() ? kSoulLit : kWhite;
                 const float d = em * 0.36f;
                 dl->AddLine(ImVec2(x.x - d, x.y - d), ImVec2(x.x + d, x.y + d), col, 2 * u);
                 dl->AddLine(ImVec2(x.x + d, x.y - d), ImVec2(x.x - d, x.y + d), col, 2 * u);
             }
 
-            // ---- The sections, along the top; the open one on red ----
-            float tab = at(2.1f, 0).x;
+            // ---- The sections, along the top; the open one on a plate ----
+            constexpr float kNames = 1.22f, kTabGap = 1.35f;   // letters, and from one name to the next
+            float tab = 0;
+            for (const Section& section : sections)
+                tab += Capitals(nullptr, em * kNames, wp, 0, section.name) + em * kTabGap;
+            tab = at(28, 0).x - (tab - em * kTabGap) * 0.5f;
             const float tabY = at(0, 1.6f).y, tabHigh = em * 1.85f;
             const int litBefore = s_sectionLit;
             s_sectionLit = -1;
             for (int i = 0; i < count; i++)
             {
-                const float nameW = Letters(nullptr, em * 1.36f, ImVec2(0, 0), 0, sections[i].name, 0, true);
+                const float nameW = Capitals(nullptr, em * kNames, ImVec2(0, 0), 0, sections[i].name);
                 const ImVec2 lo(tab - em * 0.55f, tabY - tabHigh * 0.5f), hi(tab + nameW + em * 0.55f, tabY + tabHigh * 0.5f);
-                tab += nameW + em * 1.65f;
+                tab += nameW + em * kTabGap;
                 ImGui::SetCursorScreenPos(lo);
                 ImGui::PushID(i);
                 if (ImGui::InvisibleButton("section", ImVec2(hi.x - lo.x, hi.y - lo.y)))
@@ -2797,8 +2839,8 @@ namespace
                 if (hot)
                     s_hint = sections[i].hint;
                 if (on)
-                    Art(dl, "bar", lo, hi, focus ? kIce : kRed);
-                Letters(dl, em * 1.36f, ImVec2(lo.x + em * 0.55f, tabY), on || hot ? kWhite : kSilver, sections[i].name, 0, true);
+                    Art(dl, "bar", lo, hi, focus ? kSoulLit : kSoul);
+                Capitals(dl, em * kNames, ImVec2(lo.x + em * 0.55f, tabY), on || hot ? kWhite : kSilver, sections[i].name);
             }
 
             // ---- The options ----
@@ -2822,7 +2864,7 @@ namespace
                 const float w = Lettered(nullptr, ts, wp, 0, hint), room = 48 * ex;
                 if (w > room)
                     ts *= room / w;
-                Lettered(dl, ts, ImVec2(at(52.4f, 0).x - std::min(w, room), at(0, 28.6f).y), kHelpInk, hint);
+                Lettered(dl, ts, ImVec2(at(28, 0).x - std::min(w, room) * 0.5f, at(0, 27.9f).y), kHelpInk, hint);
             }
 
             // ---- The foot: what it can do, and the buttons ----
@@ -2837,7 +2879,7 @@ namespace
             Stop(1);
             ImGui::SameLine(0, em * 0.6f);
             if (CutButton("Quit to desktop"))
-                ImGui::OpenPopup("Quit SoulCalibur Collection?");
+                ImGui::OpenPopup("Quit the game?");
             Stop(2);
             s_stopCount = s_stopNow + 1;
             s_stopWant = -1;
@@ -2908,7 +2950,7 @@ namespace
             {
                 Brackets();
                 ImGui::TextUnformatted("For handheld PCs (Ryzen Z1 Extreme and similar):");
-                ImGui::TextDisabled("720p upscaled with AMD FSR, FXAA, 40 FPS, V-Sync on, shaders built before play.");
+                ImGui::TextDisabled("720p upscaled with AMD FSR, FXAA, V-Sync on, shaders built before play.");
                 ImGui::TextDisabled("The resolution and V-Sync change at the next start.");
                 ImGui::Spacing();
                 if (CutButton("Apply"))
@@ -2921,10 +2963,10 @@ namespace
                     ImGui::CloseCurrentPopup();
                 ImGui::EndPopup();
             }
-            if (ImGui::BeginPopupModal("Quit SoulCalibur Collection?", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoBackground))
+            if (ImGui::BeginPopupModal("Quit the game?", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoBackground))
             {
                 Brackets();
-                ImGui::TextUnformatted("Progress since the last checkpoint will be lost.");
+                ImGui::TextUnformatted("Anything not saved yet will be lost.");
                 ImGui::Spacing();
                 if (CutButton("Quit"))
                 {

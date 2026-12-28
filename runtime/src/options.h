@@ -117,6 +117,8 @@ namespace scc::options
     // to pad buttons by name (0 left, 1 right, 2 middle, 3 back, 4 forward).
     // Shader / pipeline cache in <hdd>/shaders (scc.ini shader_cache; restart).
     bool ShaderCache();
+    void SetShaderCache(bool v);     // both at the next start
+    void SetShaderPreload(bool v);
     // Skip draws whose shader is still compiling instead of waiting (scc.ini async_shaders).
     bool AsyncShaders();
     void SetAsyncShaders(bool v);

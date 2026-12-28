@@ -1,6 +1,7 @@
-// The lettering of the launcher (menu_ui.h) and the F1 menu (xenia_bridge.cpp): narrow, even DIN
-// letters, as the game's own menus have. They are drawn here with Bahnschrift, which every Windows 10
-// and 11 has, so no font is shipped. Where it is missing (Wine), Arial, narrowed.
+// The lettering of the launcher (menu_ui.h) and the F1 menu (xenia_bridge.cpp): serif capitals for names
+// and headings, as the games' own menu titles have, and narrow plain letters for the rest. They are drawn
+// here with Palatino Linotype and Bahnschrift, which every Windows 10 and 11 has, so no font is shipped.
+// Where they are missing (Wine), Times New Roman and Arial, narrowed.
 #pragma once
 
 #ifdef _WIN32
@@ -33,21 +34,21 @@ namespace scc::gameart
     struct Art
     {
         Sheet letters;             // white, the shape in alpha
-        std::vector<Face> faces;   // smallest first
-        Face worn;                 // large and scratched, for headings
+        std::vector<Face> faces, serif;   // smallest first
         // The face to draw letters `px` high with: the nearest that isn't much smaller.
-        const Face* For(float px) const
+        const Face* For(float px, bool serifs = false) const
         {
-            for (const Face& f : faces)
+            const auto& from = serifs ? serif : faces;
+            for (const Face& f : from)
                 if (f.em >= px * 0.85f)
                     return &f;
-            return faces.empty() ? nullptr : &faces.back();
+            return from.empty() ? nullptr : &from.back();
         }
     };
 
 #ifdef _WIN32
     // The letters of one size, drawn four times as large and evened out, put into the sheet from y on.
-    inline bool DrawFace(Face& face, Sheet& sheet, int& y, int em, bool worn)
+    inline bool DrawFace(Face& face, Sheet& sheet, int& y, int em, bool serif)
     {
         constexpr int kFine = 4;
         const int side = em * kFine * 2;
@@ -67,11 +68,18 @@ namespace scc::gameart
         auto font = [&](const wchar_t* name, int weight, int wide) {
             return CreateFontW(-em * kFine, wide, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, 0, ANTIALIASED_QUALITY, DEFAULT_PITCH, name);
         };
-        HFONT f = font(L"Bahnschrift SemiBold Condensed", FW_SEMIBOLD, 0);
+        HFONT f = serif ? font(L"Palatino Linotype", FW_BOLD, 0) : font(L"Bahnschrift SemiBold Condensed", FW_SEMIBOLD, 0);
         HGDIOBJ oldFont = SelectObject(dc, f);
         wchar_t got[LF_FACESIZE] = {};
         GetTextFaceW(dc, LF_FACESIZE, got);
-        if (std::wcsncmp(got, L"Bahnschrift", 11) != 0)
+        if (serif && std::wcsncmp(got, L"Palatino", 8) != 0)
+        {
+            SelectObject(dc, oldFont);
+            DeleteObject(f);
+            f = font(L"Times New Roman", FW_BOLD, 0);
+            SelectObject(dc, f);
+        }
+        else if (!serif && std::wcsncmp(got, L"Bahnschrift", 11) != 0)
         {
             SelectObject(dc, oldFont);
             DeleteObject(f);
@@ -128,23 +136,8 @@ namespace scc::gameart
             for (int gy = 0; gy < to.h; gy++)
                 for (int gx = 0; gx < to.w; gx++)
                 {
-                    float a = shape[size_t(y0 + gy) * size_t(count) + size_t(x0 + gx)];
-                    if (worn)   // scratches: noise in two sizes, a little longer than high
-                    {
-                        auto at = [&](int px, int py) {
-                            uint32_t h = uint32_t(px) * 374761393u + uint32_t(py) * 668265263u + uint32_t(c) * 2246822519u;
-                            h = (h ^ (h >> 13)) * 1274126177u;
-                            return float((h ^ (h >> 16)) & 255) / 255.0f;
-                        };
-                        auto soft = [&](float px, float py) {
-                            const int ix = int(px), iy = int(py);
-                            const float u = px - float(ix), v = py - float(iy);
-                            return (at(ix, iy) * (1 - u) + at(ix + 1, iy) * u) * (1 - v) + (at(ix, iy + 1) * (1 - u) + at(ix + 1, iy + 1) * u) * v;
-                        };
-                        const float n = soft(float(gx) / 5.0f, float(gy) / 3.2f) * 0.6f + soft(float(gx) / 1.9f, float(gy) / 1.6f) * 0.4f;
-                        a *= std::clamp(0.30f + (n - 0.22f) * 6.0f, 0.30f, 1.0f);
-                    }
-                    sheet.rgba[(size_t(y + gy) * size_t(sheet.w) + size_t(x + gx)) * 4 + 3] = uint8_t(a);
+                    const uint8_t a = shape[size_t(y0 + gy) * size_t(count) + size_t(x0 + gx)];
+                    sheet.rgba[(size_t(y + gy) * size_t(sheet.w) + size_t(x + gx)) * 4 + 3] = a;
                 }
             x += to.w + 1;
             rowHigh = std::max(rowHigh, to.h);
@@ -164,19 +157,18 @@ namespace scc::gameart
         static const Art art = [] {
             Art a;
 #ifdef _WIN32
-            a.letters.w = 1024, a.letters.h = 1536;
+            a.letters.w = 1024, a.letters.h = 3072;
             a.letters.rgba.assign(size_t(a.letters.w) * size_t(a.letters.h) * 4, 255);
             for (size_t i = 3; i < a.letters.rgba.size(); i += 4)
                 a.letters.rgba[i] = 0;
             int y = 1;
-            for (const int em : { 16, 22, 30, 42, 60 })
-            {
-                Face f;
-                if (DrawFace(f, a.letters, y, em, false))
-                    a.faces.push_back(f);
-            }
-            if (!DrawFace(a.worn, a.letters, y, 60, true) && !a.faces.empty())
-                a.worn = a.faces.back();
+            for (const bool serif : { false, true })
+                for (const int em : { 16, 22, 30, 42, 60 })
+                {
+                    Face f;
+                    if (DrawFace(f, a.letters, y, em, serif))
+                        (serif ? a.serif : a.faces).push_back(f);
+                }
 #endif
             return a;
         }();

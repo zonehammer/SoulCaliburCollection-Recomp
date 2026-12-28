@@ -300,6 +300,7 @@ namespace scc::options
         std::fprintf(f, "# cheats (work at once): god_mode = player 1 loses no health, one_hit_kills = any hit on the other fighter wins the round, stop_clock = a round never runs out of time\n");
         std::fprintf(f, "# bloom: how strong the games' own glow is, 0 to 100 (100 = as designed)\nbloom = %d\n", s_bloom.load());
         std::fprintf(f, "one_hit_kills = %d\nstop_clock = %d\n", s_oneHitKills.load(), s_stopClock.load());
+        std::fprintf(f, "# last_game: the one played last, for Start in the launcher\nlast_game = %s\n", SC_GAME_ID);
 #endif
         std::fprintf(f, "god_mode = %d\n", s_godMode.load());
 #if !GAME_AFRO && !GAME_DTR && !GAME_SOTL && !GAME_SC
@@ -551,7 +552,7 @@ namespace scc::options
         s_scale = 1;
         s_aa = 1;
         s_filter = 2;
-        s_fps = 40;
+        s_fps = GAME_SC ? 60 : 40;
         s_shaderCache = 1;
         s_asyncShaders = 1;
         s_shaderPreload = 1;
@@ -857,6 +858,8 @@ namespace scc::options
     bool ShaderPreload() { return s_shaderPreload != 0; }
     void SetAsyncShaders(bool v) { s_asyncShaders = v; Save(); }
     bool ShaderCache() { return s_shaderCache != 0; }
+    void SetShaderCache(bool v) { s_shaderCache = v; Save(); }
+    void SetShaderPreload(bool v) { s_shaderPreload = v; Save(); }
     bool MouseAim() { return s_mouseAim.load(std::memory_order_relaxed) != 0; }
     void SetMouseAim(bool v) { s_mouseAim = v; Save(); }
     int MouseSensitivity() { return s_mouseSens.load(std::memory_order_relaxed); }

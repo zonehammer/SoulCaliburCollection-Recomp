@@ -1,26 +1,29 @@
-// SoulCalibur Collection Setup: one window that turns a disc image of the game into a playable build.
+// SoulCalibur Collection Setup: one window that turns your disc images of SoulCalibur IV and V into a
+// playable build. One disc is enough: each game is installed without the other, and the second can be
+// added later (run Setup again, or choose the game in the launcher).
 //
-// Pick the ISO (or an already extracted disc folder) and a folder, press
-// Install. Setup then
+// Pick the ISOs (or already extracted disc folders) and a folder, press Install. Setup then
 //   1. gets the tools: Git, CMake, Ninja, Clang (llvm-mingw) and Python - the
 //      ones already installed are used, the rest are downloaded (latest
 //      releases, from GitHub and nuget.org) into <folder>\tools,
 //   2. clones (or updates) github.com/zonehammer/SoulCaliburCollection-Recomp into <folder>\scc-recomp
 //      and checks out the latest release,
-//   3. runs tools\build.py --iso <ISO or folder> there (extract or copy, recompile, build),
+//   3. runs tools\build.py --iso <ISO or folder> there, --iso once for each new disc (extract or copy,
+//      recompile, build),
 //   4. adds a desktop shortcut to the launcher, and if asked, deletes what only
-//      the build needed (launcher/maintenance.h) and the disc image.
-// Running it again updates and rebuilds (the disc is only needed the first time).
-// The launcher's Update button runs it as: SCCSetup.exe --update <folder>.
+//      the build needed (launcher/maintenance.h) and the disc images.
+// Running it again updates and rebuilds (a disc is only needed the first time).
+// The launcher runs it as: SCCSetup.exe --update <folder> --repo <name of the copy in it>
+// [--sc4 <disc>] [--sc5 <disc>], for its Update button and for adding a game.
 //
 // Without a window, for scripted installs (nothing changes when these aren't given):
-//   --prepare --game=<ISO or extracted folder> --out <folder>
+//   --prepare --game=<ISO or extracted folder> [--game=<the other game's>] --out <folder>
 //       the same install, no window and no questions: prints "progress 0.42 Text"
 //       lines, builds this Setup's own release (not the latest), and exits 0 when the
-//       game is built (or already was, for this version), else 1 with the reason last.
-//   --play <folder> [arguments...]
-//       starts the game built there (the arguments go to it) and returns its exit
-//       code; 3 if it isn't built.
+//       games are built (or already were, for this version), else 1 with the reason last.
+//   --play <folder> [sc4 | sc5] [arguments...]
+//       starts that game (the arguments go to it) and returns its exit code; 3 if it
+//       isn't built. Without sc4 or sc5: the one that is there, or the launcher if both are.
 //
 // Setup itself contains nothing from the game, so it can be shared; the build
 // it makes can't (it contains code translated from the player's disc).
@@ -61,9 +64,21 @@ namespace
 
     enum
     {
-        kIso = 100, kIsoBrowse, kDir, kDirBrowse, kInstall, kStatus, kProgress, kLog, kShortcut, kPlay,
+        kIso = 100, kIso5, kIsoBrowse, kIsoBrowse5, kDir, kDirBrowse, kInstall, kStatus, kProgress, kLog, kShortcut, kPlay,
         kFromIso, kFromFolder, kCleanup, kDeleteIso, kDetails, kSourceGroup, kSourceNote, kFree
     };
+
+    // The two games. A disc for one that is there already isn't needed.
+    struct Game { const wchar_t *name, *id, *exe; int field, browse, room; };   // room: GB, extracted
+    const Game kGames[2] = { { L"SoulCalibur IV", L"sc4", L"SC4Recomp.exe", kIso, kIsoBrowse, 5 },
+                             { L"SoulCalibur V", L"sc5", L"SC5Recomp.exe", kIso5, kIsoBrowse5, 8 } };
+    std::wstring s_repoName = L"scc-recomp";   // --repo: the copy the launcher runs from
+    fs::path RepoOf(const fs::path& root) { return root / s_repoName; }
+    bool HaveGame(const fs::path& repo, int i)
+    {
+        std::error_code ec;
+        return fs::exists(repo / L"game" / kGames[i].id / L"extracted" / L"default.xex", ec);
+    }
 
     HWND s_window;
     HFONT s_font, s_titleFont;
@@ -482,7 +497,7 @@ namespace
 
     struct Choices
     {
-        fs::path source;        // ISO or extracted folder (only the first time)
+        fs::path source[2];     // ISO or extracted folder of each game; empty: not now, or there already
         fs::path root;
         bool shortcut = true, cleanup = false, deleteIso = false;
     };
@@ -495,7 +510,6 @@ namespace
 
     void Install(Choices c)
     {
-        const fs::path& iso = c.source;
         const fs::path& root = c.root;
         CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
         bool ok = false;
@@ -510,13 +524,23 @@ namespace
                 s_logFile.open(root / "setup.log", std::ios::app);
             }
             Log(L"SoulCalibur Collection Recompiled Setup, installing to " + root.wstring());
-            fs::path repo = root / L"scc-recomp";
-            bool haveGame = fs::exists(repo / L"game" / L"extracted" / L"default.xex", ec);
-            if (!haveGame && (iso.empty() || !fs::exists(iso, ec)))
-                Fail(L"Choose your SoulCalibur Collection disc image (.iso) or extracted disc folder first.");
+            fs::path repo = RepoOf(root);
+            bool had[2] = {};
+            uint64_t need = 5ull << 30;   // the code, the tools and the build
+            for (int i = 0; i < 2; i++)
+            {
+                had[i] = HaveGame(repo, i);
+                if (c.source[i].empty())
+                    continue;
+                if (!fs::exists(c.source[i], ec))
+                    Fail(L"There's nothing at " + c.source[i].wstring() + L". Choose your disc of " + kGames[i].name + L" again.");
+                if (!had[i])
+                    need += uint64_t(kGames[i].room) << 30;
+            }
+            if (!had[0] && !had[1] && c.source[0].empty() && c.source[1].empty())
+                Fail(L"Choose your disc image (.iso) or extracted disc folder of SoulCalibur IV, SoulCalibur V or both first.");
             ULARGE_INTEGER freeBytes{};
             GetDiskFreeSpaceExW(root.c_str(), &freeBytes, nullptr, nullptr);
-            uint64_t need = (haveGame ? 6ull : 12ull) << 30;
             if (s_headless && freeBytes.QuadPart && freeBytes.QuadPart < need)
                 Log(L"Only " + std::to_wstring(freeBytes.QuadPart >> 30) + L" GB free on this drive; about " +
                     std::to_wstring(need >> 30) + L" GB is needed. Trying anyway.");
@@ -586,13 +610,18 @@ namespace
             // 3. Build
             Stage(0.2, 0.8);
             fs::remove(BuiltMarker(repo), ec);
-            Status(L"Building (the first build takes 10-30 minutes)");
+            Status(L"Building (the first build takes 10-30 minutes a game)");
             std::wstring cmd = L"python -u tools\\build.py";
-            if (!haveGame) cmd += L" --iso " + Quote(iso);
+            for (int i = 0; i < 2; i++)
+                if (!c.source[i].empty() && !had[i])
+                    cmd += L" --iso " + Quote(c.source[i]);
+            std::string wrong;   // the wrong disc, in the build script's words
             std::regex ninja("^\\[([0-9]+)/([0-9]+)\\]");
             std::regex percent("^\\s*([0-9]+)%");
             DWORD code = Run(cmd, repo, [&](const std::string& line) {
                 std::smatch m;
+                if (line.rfind("WRONG DISC", 0) == 0)
+                    wrong = line;
                 if (line.rfind("==> ", 0) == 0)
                 {
                     Post(WM_APP_STATUS, Widen(line.substr(4)));
@@ -603,6 +632,8 @@ namespace
                 else if (std::regex_search(line, m, percent))
                     Progress(std::stoi(m[1]));
             });
+            if (code != 0 && !wrong.empty())
+                Fail(Widen(wrong));
             if (code != 0)
                 Fail(L"The build failed. The log above (also in setup.log) says why; Help > Report a bug in the "
                      L"launcher, or a GitHub issue with setup.log attached, gets it looked at.");
@@ -616,8 +647,8 @@ namespace
                 Print(L"progress 1 Built");
             }
             if (c.shortcut) MakeShortcut(s_installed);
-            message = s_headless ? std::wstring(L"SoulCalibur Collection is built.")
-                                 : L"Done. Start the game with the launcher" +
+            message = s_headless ? std::wstring(L"The games are built.")
+                                 : L"Done. Play from the launcher" +
                                        std::wstring(c.shortcut ? L" (\"SoulCalibur Collection Recompiled\" on the desktop)." : L".");
 
             // 5. Clean up, if asked.
@@ -636,13 +667,15 @@ namespace
                 message += L"\n\nFreed " + scc::maintenance::Size(freed) +
                            L" (the next update downloads the tools again and rebuilds from scratch).";
             }
-            if (c.deleteIso && !haveGame && fs::is_regular_file(iso, ec) &&
-                fs::exists(repo / L"game" / L"extracted" / L"default.xex", ec))
+            for (int i = 0; i < 2; i++)
             {
+                const fs::path& iso = c.source[i];
+                if (!c.deleteIso || had[i] || iso.empty() || !fs::is_regular_file(iso, ec) || !HaveGame(repo, i))
+                    continue;
                 fs::remove(iso, ec);
                 Log(ec ? L"Couldn't delete the disc image " + iso.wstring() : L"Deleted the disc image " + iso.wstring());
                 if (!ec)
-                    message += L"\n\nThe disc image was deleted (the game's files are in scc-recomp\\game\\extracted).";
+                    message += L"\n\nThe disc image of " + std::wstring(kGames[i].name) + L" was deleted (its files are in " + s_repoName + L"\\game).";
             }
             ok = true;
         }
@@ -716,13 +749,13 @@ namespace
         return result;
     }
 
-    void BrowseSource()
+    void BrowseSource(int field)
     {
         if (FromFolder())
         {
             fs::path dir = PickFolder();
             if (!dir.empty())
-                SetWindowTextW(Item(kIso), dir.c_str());
+                SetWindowTextW(Item(field), dir.c_str());
             return;
         }
         wchar_t file[MAX_PATH] = {};
@@ -733,7 +766,7 @@ namespace
         ofn.nMaxFile = MAX_PATH;
         ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST;
         if (GetOpenFileNameW(&ofn))
-            SetWindowTextW(Item(kIso), file);
+            SetWindowTextW(Item(field), file);
     }
 
     void BrowseDir()
@@ -743,17 +776,32 @@ namespace
             SetWindowTextW(Item(kDir), (dir.filename() == L"scc-recomp" ? dir : dir / L"scc-recomp").c_str());
     }
 
-    // The source choice: ISO or folder (the "delete the disc image" option only
-    // makes sense for an ISO).
+    // What is needed: a disc of each game that isn't there yet, and either may stay empty. The "delete the
+    // disc image" option only makes sense for ISOs.
     void UpdateSourceChoice()
     {
-        bool folder = FromFolder();
-        SetWindowTextW(Item(kSourceNote), folder
-                           ? L"The folder with default.xex and the SRGame folder (from extract-xiso, Xenia, etc.). It's copied."
-                           : L"A dump of your own disc of SoulCalibur Collection (2012).");
-        EnableWindow(Item(kDeleteIso), !folder && !s_busy);
-        if (folder)
+        const bool folder = FromFolder(), have[2] = { HaveGame(RepoOf(Text(kDir)), 0), HaveGame(RepoOf(Text(kDir)), 1) };
+        for (int i = 0; i < 2; i++)
+        {
+            if (have[i])
+                SetWindowTextW(Item(kGames[i].field), L"Installed already");
+            else if (Text(kGames[i].field) == L"Installed already")
+                SetWindowTextW(Item(kGames[i].field), L"");
+            EnableWindow(Item(kGames[i].field), !have[i] && !s_busy);
+            EnableWindow(Item(kGames[i].browse), !have[i] && !s_busy);
+        }
+        const bool all = have[0] && have[1];
+        EnableWindow(Item(kFromIso), !all && !s_busy);
+        EnableWindow(Item(kFromFolder), !all && !s_busy);
+        SetWindowTextW(Item(kSourceNote), all ? L"No disc needed: Setup gets the latest version and rebuilds."
+                                          : have[0] || have[1] ? L"The other game can be added now, or leave it empty to only update."
+                                          : folder ? L"The folder with default.xex in it, of either game or both. It's copied."
+                                                   : L"Dumps of your own discs. One is enough: the other game can be added later.");
+        EnableWindow(Item(kDeleteIso), !folder && !all && !s_busy);
+        if (folder || all)
             SendMessageW(Item(kDeleteIso), BM_SETCHECK, BST_UNCHECKED, 0);
+        if (!s_busy)
+            SetWindowTextW(Item(kInstall), have[0] || have[1] ? L"Update" : L"Install");
     }
 
     // Free space on the install folder's drive.
@@ -766,24 +814,24 @@ namespace
         ULARGE_INTEGER freeBytes{};
         std::wstring text;
         if (!dir.empty() && GetDiskFreeSpaceExW(dir.c_str(), &freeBytes, nullptr, nullptr))
-            text = scc::maintenance::Size(freeBytes.QuadPart) + L" free on that drive; about 12 GB is needed (6 GB once "
-                                                                 L"the disc is extracted).";
+            text = scc::maintenance::Size(freeBytes.QuadPart) + L" free on that drive. IV needs about 10 GB, V about 13 GB, both together 18 GB.";
         SetWindowTextW(Item(kFree), text.c_str());
     }
 
     void SetBusy(bool busy)
     {
         s_busy = busy;
-        for (int id : { kIso, kIsoBrowse, kDir, kDirBrowse, kShortcut, kFromIso, kFromFolder, kCleanup })
+        for (int id : { kDir, kDirBrowse, kShortcut, kCleanup })
             EnableWindow(Item(id), !busy);
-        EnableWindow(Item(kDeleteIso), !busy && !FromFolder());
-        SetWindowTextW(Item(kInstall), busy ? L"Cancel" : L"Install");
+        UpdateSourceChoice();
+        if (busy)
+            SetWindowTextW(Item(kInstall), L"Cancel");
     }
 
     // The window, with or without the detailed log.
     void Layout()
     {
-        RECT r{ 0, 0, 640, s_showLog ? 660 : 422 };
+        RECT r{ 0, 0, 640, s_showLog ? 694 : 456 };
         AdjustWindowRect(&r, WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX, FALSE);
         SetWindowPos(s_window, nullptr, 0, 0, r.right - r.left, r.bottom - r.top, SWP_NOMOVE | SWP_NOZORDER);
         ShowWindow(Item(kLog), s_showLog ? SW_SHOW : SW_HIDE);
@@ -824,8 +872,10 @@ namespace
         }
         if (s_worker.joinable()) s_worker.join();
         Choices c;
-        c.source = Text(kIso);
         c.root = Text(kDir);
+        for (int i = 0; i < 2; i++)
+            if (!HaveGame(RepoOf(c.root), i))
+                c.source[i] = Text(kGames[i].field);
         const fs::path& dir = c.root;
         if (dir.empty())
         {
@@ -845,15 +895,17 @@ namespace
         c.cleanup = checked(kCleanup);
         c.deleteIso = checked(kDeleteIso) && !FromFolder();
         std::error_code ec;
-        if (FromFolder() && !c.source.empty() && !fs::is_directory(c.source, ec))
+        for (const fs::path& source : c.source)
         {
+            if (!FromFolder() || source.empty() || fs::is_directory(source, ec))
+                continue;
             MessageBoxW(s_window, L"That isn't a folder. Choose the folder of your extracted disc.", kTitle, MB_ICONINFORMATION);
             return;
         }
         if (c.deleteIso && !s_updateMode &&
             MessageBoxW(s_window,
-                        (L"Delete the disc image when it's been extracted?\n\n" + c.source.wstring() +
-                         L"\n\nThe game only needs the extracted files; you'd need the disc image again only to "
+                        (L"Delete the disc images when they've been extracted?\n\n" + c.source[0].wstring() + L"\n" + c.source[1].wstring() +
+                         L"\n\nThe games only need the extracted files; you'd need the disc images again only to "
                          L"install somewhere else.").c_str(),
                         kTitle, MB_YESNO | MB_ICONQUESTION) != IDYES)
             return;
@@ -898,13 +950,18 @@ namespace
         case WM_COMMAND:
             switch (LOWORD(wp))
             {
-            case kIsoBrowse: BrowseSource(); return 0;
-            case kDirBrowse: BrowseDir(); UpdateFreeSpace(); return 0;
+            case kIsoBrowse: BrowseSource(kIso); return 0;
+            case kIsoBrowse5: BrowseSource(kIso5); return 0;
+            case kDirBrowse: BrowseDir(); UpdateFreeSpace(); UpdateSourceChoice(); return 0;
             case kFromIso:
-            case kFromFolder: SetWindowTextW(Item(kIso), L""); UpdateSourceChoice(); return 0;
+            case kFromFolder:
+                for (const Game& g : kGames)
+                    SetWindowTextW(Item(g.field), L"");
+                UpdateSourceChoice();
+                return 0;
             case kDetails: s_showLog = !s_showLog; Layout(); return 0;
             case kDir:
-                if (HIWORD(wp) == EN_KILLFOCUS) UpdateFreeSpace();
+                if (HIWORD(wp) == EN_KILLFOCUS) UpdateFreeSpace(), UpdateSourceChoice();
                 return 0;
             case kInstall: StartOrCancel(); return 0;
             case kPlay: Play(); return 0;
@@ -925,7 +982,6 @@ namespace
                 SetProgress(wp ? 100 : 0);
                 if (wp)
                 {
-                    SetWindowTextW(Item(kInstall), L"Update");
                     ShowWindow(Item(kPlay), SW_SHOW);
                     if (s_updateMode)
                     {
@@ -1012,10 +1068,14 @@ namespace
             s_stdout = CreateFileW(L"CONOUT$", GENERIC_WRITE, FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
     }
 
-    fs::path BuiltGame(const fs::path& root) { return root / L"scc-recomp" / L"build" / L"runtime" / L"SCCRecomp.exe"; }
-
+    fs::path RuntimeOf(const fs::path& root) { return RepoOf(root) / L"build" / L"runtime"; }
+    bool Built(const fs::path& root, int i)
+    {
+        std::error_code ec;
+        return HaveGame(RepoOf(root), i) && fs::exists(RuntimeOf(root) / kGames[i].exe, ec);
+    }
     // --prepare --game=<copy> --out <folder>
-    int PrepareHeadless(const fs::path& game, const fs::path& root)
+    int PrepareHeadless(const std::vector<fs::path>& games, const fs::path& root)
     {
         s_headless = true;
         OpenStdout();
@@ -1025,8 +1085,9 @@ namespace
             return 1;
         }
         std::error_code ec;
-        fs::path repo = root / L"scc-recomp";
-        if (fs::exists(repo / L"game" / L"extracted" / L"default.xex", ec) && fs::exists(BuiltGame(root), ec))
+        fs::path repo = RepoOf(root);
+        const int there = Built(root, 0) + Built(root, 1);
+        if (there && there >= int(games.size()))
         {
             std::ifstream marker(BuiltMarker(repo));
             std::string built;
@@ -1037,18 +1098,34 @@ namespace
                 return 0;
             }
         }
+        // The build script finds out which game a disc is. A copy given again while one game is there goes
+        // to the other's place, and is skipped there if it is the same one.
         Choices c;
-        c.source = game;
+        int next = 0;
+        for (const fs::path& game : games)
+        {
+            while (next < 2 && HaveGame(repo, next))
+                next++;
+            if (next < 2)
+                c.source[next++] = game;
+        }
         c.root = root;
         c.shortcut = false;
         Install(c);
         return s_installOk ? 0 : 1;
     }
 
-    // --play <folder> [arguments...]: the built game, from its own folder.
-    int PlayHeadless(const fs::path& root, const std::vector<std::wstring>& args)
+    // --play <folder> [sc4 | sc5] [arguments...]: a built game, from its own folder.
+    int PlayHeadless(const fs::path& root, std::vector<std::wstring> args)
     {
-        fs::path exe = BuiltGame(root);
+        int pick = Built(root, 0) == Built(root, 1) ? -1 : Built(root, 1);
+        for (int i = 0; i < 2; i++)
+            if (!args.empty() && args[0] == kGames[i].id)
+            {
+                pick = i;
+                args.erase(args.begin());
+            }
+        fs::path exe = RuntimeOf(root) / (pick < 0 ? L"SCCLauncher.exe" : kGames[pick].exe);
         std::error_code ec;
         if (!fs::exists(exe, ec))
             return 3;
@@ -1094,12 +1171,13 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
             return PlayHeadless(args.size() > 1 ? fs::path(args[1]) : fs::path(),
                                 std::vector<std::wstring>(args.begin() + std::min<size_t>(2, args.size()), args.end()));
         bool prepare = false;
-        fs::path game, out;
+        std::vector<fs::path> games;
+        fs::path out;
         for (size_t i = 0; i < args.size(); i++)
         {
             if (args[i] == L"--prepare") prepare = true;
-            else if (args[i].rfind(L"--game=", 0) == 0) game = args[i].substr(7);
-            else if (args[i] == L"--game" && i + 1 < args.size()) game = args[++i];
+            else if (args[i].rfind(L"--game=", 0) == 0) games.push_back(args[i].substr(7));
+            else if (args[i] == L"--game" && i + 1 < args.size()) games.push_back(args[++i]);
             else if (args[i] == L"--out" && i + 1 < args.size()) out = args[++i];
         }
         if (prepare)
@@ -1109,7 +1187,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
             JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
             limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
             SetInformationJobObject(s_job, JobObjectExtendedLimitInformation, &limits, sizeof(limits));
-            return PrepareHeadless(game, out);
+            return PrepareHeadless(games, out);
         }
     }
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
@@ -1136,10 +1214,17 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
     // back to the launcher).
     int argc = 0;
     LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
-    fs::path updateRoot;
+    fs::path updateRoot, discs[2];
     for (int i = 1; i + 1 < argc; i++)
-        if (std::wstring(argv[i]) == L"--update")
+    {
+        const std::wstring a = argv[i];
+        if (a == L"--update")
             updateRoot = argv[i + 1];
+        else if (a == L"--repo")
+            s_repoName = argv[i + 1];
+        else if (a == L"--sc4" || a == L"--sc5")
+            discs[a == L"--sc5"] = argv[i + 1];
+    }
     LocalFree(argv);
     s_updateMode = !updateRoot.empty();
 
@@ -1160,44 +1245,49 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
     SendMessageW(name, WM_SETFONT, WPARAM(s_titleFont), TRUE);
     scc::theme::SetAccent(name);
     Make(L"STATIC",
-         L"Builds the game from your own copy of SoulCalibur Collection. The build tools are downloaded if they aren't installed; "
-         L"nothing from the game is downloaded.",
+         L"Builds SoulCalibur IV, V or both from your own discs. The build tools are downloaded if they aren't installed; "
+         L"nothing from the games is downloaded.",
          0, 76, 40, 548, 32, 0);
 
-    // 1. The game
-    Make(L"BUTTON", L"Your copy of SoulCalibur Collection", BS_GROUPBOX, 12, 78, 616, 96, kSourceGroup);
-    HWND fromIso = Make(L"BUTTON", L"Disc image (.iso)", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 28, 98, 150, 20, kFromIso);
-    Make(L"BUTTON", L"Extracted disc folder", BS_AUTORADIOBUTTON, 190, 98, 190, 20, kFromFolder);
+    // 1. The games
+    Make(L"BUTTON", L"Your discs", BS_GROUPBOX, 12, 78, 616, 130, kSourceGroup);
+    HWND fromIso = Make(L"BUTTON", L"Disc images (.iso)", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 28, 98, 150, 20, kFromIso);
+    Make(L"BUTTON", L"Extracted disc folders", BS_AUTORADIOBUTTON, 190, 98, 190, 20, kFromFolder);
     SendMessageW(fromIso, BM_SETCHECK, BST_CHECKED, 0);
-    Make(L"EDIT", L"", WS_BORDER | ES_AUTOHSCROLL | WS_TABSTOP | WS_GROUP, 28, 122, 488, 23, kIso);
-    Make(L"BUTTON", L"Browse...", WS_TABSTOP, 524, 121, 88, 25, kIsoBrowse);
-    scc::theme::SetDim(Make(L"STATIC", L"", 0, 28, 150, 588, 18, kSourceNote));
+    for (int i = 0; i < 2; i++)
+    {
+        const int y = 122 + i * 30;
+        Make(L"STATIC", kGames[i].name, 0, 28, y + 3, 100, 18, 0);
+        Make(L"EDIT", discs[i].c_str(), WS_BORDER | ES_AUTOHSCROLL | WS_TABSTOP | WS_GROUP, 130, y, 386, 23, kGames[i].field);
+        Make(L"BUTTON", L"Browse...", WS_TABSTOP, 524, y - 1, 88, 25, kGames[i].browse);
+    }
+    scc::theme::SetDim(Make(L"STATIC", L"", 0, 28, 184, 588, 18, kSourceNote));
 
     // 2. Where
-    Make(L"BUTTON", L"Install folder", BS_GROUPBOX, 12, 182, 616, 74, 0);
+    Make(L"BUTTON", L"Install folder", BS_GROUPBOX, 12, 216, 616, 74, 0);
     Make(L"EDIT", (s_updateMode ? updateRoot : DefaultFolder()).c_str(), WS_BORDER | ES_AUTOHSCROLL | WS_TABSTOP, 28,
-         204, 488, 23, kDir);
-    Make(L"BUTTON", L"Browse...", WS_TABSTOP, 524, 203, 88, 25, kDirBrowse);
-    scc::theme::SetDim(Make(L"STATIC", L"", 0, 28, 232, 588, 18, kFree));
+         238, 488, 23, kDir);
+    Make(L"BUTTON", L"Browse...", WS_TABSTOP, 524, 237, 88, 25, kDirBrowse);
+    scc::theme::SetDim(Make(L"STATIC", L"", 0, 28, 266, 588, 18, kFree));
 
     // 3. Options
-    Make(L"BUTTON", L"When it's done", BS_GROUPBOX, 12, 264, 616, 86, 0);
-    HWND sc = Make(L"BUTTON", L"Add a desktop shortcut to the launcher", BS_AUTOCHECKBOX | WS_TABSTOP, 28, 284, 580, 20, kShortcut);
+    Make(L"BUTTON", L"When it's done", BS_GROUPBOX, 12, 298, 616, 86, 0);
+    HWND sc = Make(L"BUTTON", L"Add a desktop shortcut to the launcher", BS_AUTOCHECKBOX | WS_TABSTOP, 28, 318, 580, 20, kShortcut);
     SendMessageW(sc, BM_SETCHECK, BST_CHECKED, 0);
     Make(L"BUTTON",
-         L"Free up space: delete the build tools and leftovers (2-4 GB; the next update gets them again and takes longer)",
-         BS_AUTOCHECKBOX | WS_TABSTOP, 28, 304, 590, 20, kCleanup);
-    Make(L"BUTTON", L"Delete the disc image once it's extracted (the game doesn't need it)",
-         BS_AUTOCHECKBOX | WS_TABSTOP, 28, 324, 580, 20, kDeleteIso);
+         L"Free up space: delete the build tools and leftovers (2-4 GB; the next update takes longer)",
+         BS_AUTOCHECKBOX | WS_TABSTOP, 28, 338, 590, 20, kCleanup);
+    Make(L"BUTTON", L"Delete the disc images once they're extracted (the games don't need them)",
+         BS_AUTOCHECKBOX | WS_TABSTOP, 28, 358, 580, 20, kDeleteIso);
 
     // Progress and buttons
-    Make(L"STATIC", L"Ready.", SS_LEFTNOWORDWRAP | SS_ENDELLIPSIS, 12, 364, 410, 20, kStatus);
-    Make(L"BUTTON", L"Play", WS_TABSTOP, 434, 359, 90, 28, kPlay);
+    Make(L"STATIC", L"Ready.", SS_LEFTNOWORDWRAP | SS_ENDELLIPSIS, 12, 398, 410, 20, kStatus);
+    Make(L"BUTTON", L"Play", WS_TABSTOP, 434, 393, 90, 28, kPlay);
     ShowWindow(Item(kPlay), SW_HIDE);
-    scc::theme::SetPrimary(Make(L"BUTTON", L"Install", BS_DEFPUSHBUTTON | WS_TABSTOP, 530, 359, 98, 28, kInstall));
-    Make(PROGRESS_CLASSW, L"", 0, 12, 394, 504, 16, kProgress);
-    Make(L"BUTTON", L"Show details", WS_TABSTOP, 524, 390, 104, 24, kDetails);
-    Make(L"EDIT", L"", WS_BORDER | WS_VSCROLL | ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL, 12, 422, 616, 228, kLog);
+    scc::theme::SetPrimary(Make(L"BUTTON", L"Install", BS_DEFPUSHBUTTON | WS_TABSTOP, 530, 393, 98, 28, kInstall));
+    Make(PROGRESS_CLASSW, L"", 0, 12, 428, 504, 16, kProgress);
+    Make(L"BUTTON", L"Show details", WS_TABSTOP, 524, 424, 104, 24, kDetails);
+    Make(L"EDIT", L"", WS_BORDER | WS_VSCROLL | ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL, 12, 456, 616, 228, kLog);
     SendMessageW(Item(kLog), EM_SETLIMITTEXT, 0, 0);
     UpdateSourceChoice();
     UpdateFreeSpace();
@@ -1208,16 +1298,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
                  (GetSystemMetrics(SM_CYSCREEN) - (wr.bottom - wr.top)) / 3, 0, 0, SWP_NOSIZE | SWP_NOZORDER);
 
     // Already installed there: offer an update (no disc needed).
-    std::error_code ec;
-    fs::path existing = fs::path(Text(kDir)) / L"scc-recomp";
-    if (fs::exists(existing / L"game" / L"extracted" / L"default.xex", ec))
-    {
-        SetWindowTextW(Item(kInstall), L"Update");
+    if (const fs::path repo = RepoOf(Text(kDir)); HaveGame(repo, 0) || HaveGame(repo, 1))
         SetWindowTextW(Item(kStatus), L"Already installed here: Update gets the latest version and rebuilds.");
-        for (int id : { kFromIso, kFromFolder, kIso, kIsoBrowse, kDeleteIso })
-            EnableWindow(Item(id), FALSE);
-        SetWindowTextW(Item(kSourceNote), L"Not needed: the game's files are already in this install.");
-    }
 
     ShowWindow(s_window, show);
     // --snapshot <file.png>: save a picture of the window and exit (CI checks the look).

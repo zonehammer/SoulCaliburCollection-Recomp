@@ -1,6 +1,6 @@
-// The look of Setup and the launcher's smaller windows: the smoke, sand and rust red
-// of the F1 menu (runtime/src/gpu/xenia_bridge.cpp, ApplyStyle). Names below still say
-// "lava" for the accent colour (kept from the Fracture launcher this comes from).
+// The look of Setup and the launcher's smaller windows: night blue, silver and gold, as the launcher
+// and the F1 menu (runtime/src/gpu/xenia_bridge.cpp, ApplyStyle). Names below still say "lava" for the
+// accent colour (kept from the Fracture launcher this comes from).
 //
 // Plain Win32: dark title bar (DWM), colours for statics / combo lists through
 // WM_CTLCOLOR*, buttons, checkboxes and sliders drawn here through NM_CUSTOMDRAW,
@@ -23,18 +23,18 @@
 
 namespace scc::theme
 {
-    constexpr COLORREF kBg = RGB(24, 22, 21);   // the menus' smoke
-    constexpr COLORREF kPanel = RGB(40, 37, 34);   // a section's panel
-    constexpr COLORREF kEdge = RGB(96, 90, 80);   // borders, slider track: grey
-    constexpr COLORREF kHover = RGB(92, 28, 12);
-    constexpr COLORREF kText = RGB(232, 226, 208);   // sand
-    constexpr COLORREF kDim = RGB(172, 165, 145);
-    constexpr COLORREF kDisabled = RGB(106, 101, 92);
-    constexpr COLORREF kLava = RGB(178, 42, 12);   // rust red (the accent)
-    constexpr COLORREF kLavaHot = RGB(224, 74, 32);   // bright red, highlights
-    constexpr COLORREF kLavaDeep = RGB(84, 22, 8);   // the red's shade
+    constexpr COLORREF kBg = RGB(13, 14, 21);
+    constexpr COLORREF kPanel = RGB(24, 26, 38);
+    constexpr COLORREF kEdge = RGB(84, 90, 112);
+    constexpr COLORREF kHover = RGB(34, 58, 104);
+    constexpr COLORREF kText = RGB(226, 230, 240);
+    constexpr COLORREF kDim = RGB(160, 167, 186);
+    constexpr COLORREF kDisabled = RGB(98, 102, 116);
+    constexpr COLORREF kLava = RGB(38, 98, 184);
+    constexpr COLORREF kLavaHot = RGB(120, 186, 250);
+    constexpr COLORREF kLavaDeep = RGB(18, 44, 92);
     constexpr COLORREF kOnLava = RGB(255, 255, 255);   // text and ticks on the accent colour
-    constexpr COLORREF kOnPrimary = RGB(255, 255, 255);   // text on the red Play button
+    constexpr COLORREF kOnPrimary = RGB(255, 255, 255);   // text on the blue Play button
 
     inline HBRUSH Brush(COLORREF c)
     {
@@ -56,7 +56,7 @@ namespace scc::theme
                    int(GetBValue(a) + (GetBValue(b) - GetBValue(a)) * t));
     }
 
-    // ---- Sections: stone panels with an orange heading, painted by the window ----
+    // ---- Sections: dark panels with a gold heading, painted by the window ----
     struct Section
     {
         HWND parent;
