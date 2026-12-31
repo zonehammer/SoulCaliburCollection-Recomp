@@ -208,6 +208,12 @@ def config_fingerprint(game):
 def with_log():
     """Run this script again with its output shown here and saved in build.log. Returns the exit code."""
     env = dict(os.environ, SCC_BUILD_LOGGED="1", PYTHONUNBUFFERED="1")
+    # A disc or folder name with letters the PC's code page lacks stopped the script when it was printed.
+    env.setdefault("PYTHONIOENCODING", ":backslashreplace")
+    # On a drive without owners (exFAT) or in a folder made by another account, Git refuses to work
+    # ("dubious ownership"). For this build only.
+    if "GIT_CONFIG_COUNT" not in env:
+        env.update(GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="safe.directory", GIT_CONFIG_VALUE_0="*")
     p = subprocess.Popen([sys.executable, os.path.abspath(__file__)] + sys.argv[1:], env=env,
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     with open(os.path.join(REPO, "build.log"), "wb") as log:

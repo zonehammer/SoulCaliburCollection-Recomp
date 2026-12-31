@@ -66,7 +66,7 @@ At 21:9:
 
 ## Status
 
-**Version 0.1.0, the first one.** Both games start, and fights play from the first round to the K.O., alone and with
+**Version 0.1.1.** It corrects the colours of SoulCalibur V's characters and makes Setup sturdier. Both games start, and fights play from the first round to the K.O., alone and with
 two players. Please [report](https://github.com/zonehammer/SoulCaliburCollection-Recomp/issues) what you find.
 
 Not tested yet: the story modes, Tower of Lost Souls, Legendary Souls and character creation from start to finish, every arena

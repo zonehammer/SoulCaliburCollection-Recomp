@@ -431,30 +431,76 @@ namespace
         const wchar_t* label;
         const wchar_t* exe;                         // what must end up on PATH
         std::function<std::wstring()> url;          // where to get it
+        const wchar_t* fallback;                    // a known one, when the newest can't be looked up
+        int major, minor;                           // the oldest one of the PC's own that will do
     };
+
+    // Is this program, already on the PC, new enough? One that doesn't answer isn't used.
+    bool NewEnough(const Tool& t, const fs::path& exe)
+    {
+        int major = 0, minor = 0;
+        bool known = false;
+        try
+        {
+            const DWORD code = Run(Quote(exe) + L" --version", {}, [&](const std::string& line) {
+                std::smatch m;
+                if (!known && std::regex_search(line, m, std::regex("([0-9]+)\\.([0-9]+)")))
+                {
+                    major = std::stoi(m[1]);
+                    minor = std::stoi(m[2]);
+                    known = true;
+                }
+            });
+            if (code != 0)
+                known = false;
+        }
+        catch (const Failed&)
+        {
+            CheckCancel();
+            known = false;
+        }
+        return known && (major > t.major || (major == t.major && minor >= t.minor));
+    }
 
     void EnsureTool(const Tool& t, const fs::path& toolsDir)
     {
         CheckCancel();
         if (fs::path found = OnPath(t.exe); !found.empty())
         {
-            Log(std::wstring(t.label) + L": using " + found.wstring());
-            return;
+            if (NewEnough(t, found))
+            {
+                Log(std::wstring(t.label) + L": using " + found.wstring());
+                if (!_wcsicmp(t.exe, L"python.exe"))
+                    AddToPath(found.parent_path());   // before the Microsoft Store's python.exe placeholder
+                return;
+            }
+            Log(std::wstring(t.label) + L": " + found.wstring() + L" is too old or doesn't work, getting a new one");
         }
         fs::path dir = toolsDir / t.label;
         fs::path exe = FindUnder(dir, t.exe);
         if (exe.empty())
         {
-            std::wstring url = t.url();
+            // GitHub answers only 60 questions an hour for one internet address, which may be shared.
+            std::wstring url;
+            try { url = t.url(); }
+            catch (const Failed& f)
+            {
+                Log(f.why + L" Using a known version instead.");
+                url = t.fallback;
+            }
             Log(std::wstring(t.label) + L": downloading " + url);
             std::error_code ec;
             fs::remove_all(dir, ec);
             fs::create_directories(dir, ec);
             fs::path zip = toolsDir / (std::wstring(t.label) + L".zip");
-            if (!Get(url, nullptr, &zip, t.label))
+            for (int attempt = 1; !Get(url, nullptr, &zip, t.label); attempt++)
             {
                 CheckCancel();
-                Fail(std::wstring(L"Couldn't download ") + t.label + L".");
+                if (attempt == 3)
+                    Fail(std::wstring(L"Couldn't download ") + t.label + L" from " + url +
+                         L". Check the internet connection, then press Install again: it goes on from here.");
+                Log(L"The download was interrupted, trying again.");
+                Sleep(3000);
             }
             Status(std::wstring(L"Unpacking ") + t.label);
             Progress(-1);
@@ -517,6 +563,15 @@ namespace
         try
         {
             std::error_code ec;
+            {
+                // The recompiler and some build tools open files by names in the PC's own code page.
+                const std::wstring name = root.wstring();
+                BOOL lost = FALSE;
+                WideCharToMultiByte(CP_ACP, WC_NO_BEST_FIT_CHARS, name.c_str(), -1, nullptr, 0, nullptr, &lost);
+                if (lost)
+                    Fail(L"The install folder has letters in its name that the build tools can't read: " + name +
+                         L"\n\nChoose one with plain letters, such as C:\\scc-recomp. (The disc images can stay where they are.)");
+            }
             fs::create_directories(root, ec);
             if (!fs::is_directory(root, ec)) Fail(L"Couldn't create " + root.wstring());
             {
@@ -551,17 +606,29 @@ namespace
                             kTitle, MB_YESNO | MB_ICONWARNING) != IDYES)
                 Fail(L"Not enough disk space.");
 
+            // For the tools started from here: names in any language can be printed, and Git works on
+            // drives without owners (exFAT) and in folders made by another account.
+            SetEnvironmentVariableW(L"PYTHONIOENCODING", L"utf-8");
+            SetEnvironmentVariableW(L"GIT_CONFIG_COUNT", L"1");
+            SetEnvironmentVariableW(L"GIT_CONFIG_KEY_0", L"safe.directory");
+            SetEnvironmentVariableW(L"GIT_CONFIG_VALUE_0", L"*");
+
             // 1. Tools
             Stage(0, 0.15);
             Status(L"Checking the tools");
             fs::path tools = root / L"tools";
             fs::create_directories(tools, ec);
             const Tool list[] = {
-                { L"Git", L"git.exe", [] { return LatestAsset("git-for-windows/git", "MinGit-[0-9.]+-64-bit\\.zip"); } },
-                { L"CMake", L"cmake.exe", [] { return LatestAsset("Kitware/CMake", "cmake-[0-9.]+-windows-x86_64\\.zip"); } },
-                { L"Ninja", L"ninja.exe", [] { return LatestAsset("ninja-build/ninja", "ninja-win\\.zip"); } },
-                { L"Clang", L"clang++.exe", [] { return LatestAsset("mstorsjo/llvm-mingw", "llvm-mingw-[0-9]+-ucrt-x86_64\\.zip"); } },
-                { L"Python", L"python.exe", [] { return PythonPackage(); } },
+                { L"Git", L"git.exe", [] { return LatestAsset("git-for-windows/git", "MinGit-[0-9.]+-64-bit\\.zip"); },
+                  L"https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.2/MinGit-2.56.1.2-64-bit.zip", 2, 31 },
+                { L"CMake", L"cmake.exe", [] { return LatestAsset("Kitware/CMake", "cmake-[0-9.]+-windows-x86_64\\.zip"); },
+                  L"https://github.com/Kitware/CMake/releases/download/v4.4.4/cmake-4.4.4-windows-x86_64.zip", 3, 20 },
+                { L"Ninja", L"ninja.exe", [] { return LatestAsset("ninja-build/ninja", "ninja-win\\.zip"); },
+                  L"https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-win.zip", 1, 10 },
+                { L"Clang", L"clang++.exe", [] { return LatestAsset("mstorsjo/llvm-mingw", "llvm-mingw-[0-9]+-ucrt-x86_64\\.zip"); },
+                  L"https://github.com/mstorsjo/llvm-mingw/releases/download/20261215/llvm-mingw-20261215-ucrt-x86_64.zip", 18, 0 },
+                { L"Python", L"python.exe", [] { return PythonPackage(); },
+                  L"https://api.nuget.org/v3-flatcontainer/python/3.12.10/python.3.12.10.nupkg", 3, 8 },
             };
             for (auto& t : list)
                 EnsureTool(t, tools);
@@ -616,12 +683,17 @@ namespace
                 if (!c.source[i].empty() && !had[i])
                     cmd += L" --iso " + Quote(c.source[i]);
             std::string wrong;   // the wrong disc, in the build script's words
+            std::string reason;  // the first line that looks like the error
+            std::regex error("(^|[^a-z])(fatal|error|no space left|not enough space|couldn't|permission denied|access is denied)([^a-z]|$)",
+                             std::regex::icase);
             std::regex ninja("^\\[([0-9]+)/([0-9]+)\\]");
             std::regex percent("^\\s*([0-9]+)%");
             DWORD code = Run(cmd, repo, [&](const std::string& line) {
                 std::smatch m;
                 if (line.rfind("WRONG DISC", 0) == 0)
                     wrong = line;
+                if (reason.empty() && line[0] != '[' && std::regex_search(line, error))
+                    reason = line.substr(0, 300);
                 if (line.rfind("==> ", 0) == 0)
                 {
                     Post(WM_APP_STATUS, Widen(line.substr(4)));
@@ -635,8 +707,9 @@ namespace
             if (code != 0 && !wrong.empty())
                 Fail(Widen(wrong));
             if (code != 0)
-                Fail(L"The build failed. The log above (also in setup.log) says why; Help > Report a bug in the "
-                     L"launcher, or a GitHub issue with setup.log attached, gets it looked at.");
+                Fail(L"The build failed." + (reason.empty() ? std::wstring() : L"\n\n" + Widen(reason)) +
+                     L"\n\nTo get it looked at, open an issue on the project's GitHub page and attach this file:\n" +
+                     (root / L"setup.log").wstring());
 
             // 4. Done
             s_installed = repo / L"build" / L"runtime" / L"SCCLauncher.exe";
@@ -995,7 +1068,13 @@ namespace
                     s_showLog = true;   // show what went wrong
                     Layout();
                 }
-                MessageBoxW(hwnd, text->c_str(), kTitle, wp ? MB_ICONINFORMATION : MB_ICONWARNING);
+                std::error_code ec;
+                const fs::path log = fs::path(Text(kDir)) / L"setup.log";
+                if (wp || s_cancel || !fs::exists(log, ec))
+                    MessageBoxW(hwnd, text->c_str(), kTitle, wp ? MB_ICONINFORMATION : MB_ICONWARNING);
+                else if (MessageBoxW(hwnd, (*text + L"\n\nShow setup.log in its folder now?").c_str(), kTitle,
+                                     MB_YESNO | MB_ICONWARNING) == IDYES)
+                    ShellExecuteW(hwnd, nullptr, L"explorer.exe", (L"/select,\"" + log.wstring() + L"\"").c_str(), nullptr, SW_SHOWNORMAL);
             }
             return 0;
         }

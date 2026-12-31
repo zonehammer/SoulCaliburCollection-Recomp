@@ -11,7 +11,8 @@ def find_partition(f):
         f.seek(off + 32 * SECTOR)
         if f.read(20) == MAGIC:
             return off
-    raise SystemExit("XDVDFS volume descriptor not found")
+    raise SystemExit("WRONG DISC: this file isn't an Xbox 360 disc image. It has to be the complete, unpacked .iso "
+                     "(not a .zip, .rar or .7z, a Games on Demand file or an unfinished download).")
 
 def walk(f, base, sector, size, path, out):
     if size == 0:

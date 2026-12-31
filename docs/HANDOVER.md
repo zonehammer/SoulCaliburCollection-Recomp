@@ -86,3 +86,15 @@ that take the real ones' path (with `player_two = 2` the second is the keyboard)
 Not checked: story modes and the other modes from start to finish, arenas in ultrawide beyond a few in each game (scenery may pop in at the
 sides), a real ultrawide monitor (32:9 was checked in pictures: IV's story, versus, Arcade, Tower and Training, V's story and versus), two real controllers at once, a real keyboard as player 2 in a fight, V's one-hit K.O. to the
 end of a round, DLC, sound by ear, handhelds, Linux.
+
+## V's painted textures
+
+V colours its fighters' textures on the GPU (07B54000 and 07F54000 are the scratch pictures) and packs them into DXT blocks there, with pixel shaders 0C5EDB4005FA1717 and 460BC7DE11AF2384, as 16:16:16:16 float pixels.
+
+- The sizes from 128 pixels up are packed on the GPU. The smallest ones the game makes itself, from the scratch picture read back from memory (`scc_readback_paint`). Without that they hold black and white filler, seen when a fighter is further away. Off: `SCC_NO_PAINT_READBACK=1`.
+- The console's 16-bit floats have no infinities and go to 131008. Direct3D cut block values 7C00 to 7FFF (and FC00 up) off at 7BFF, which spoiled greys and whites. The two shaders now write their bits through a 16-bit UNorm view (`FrPacksBlocks`). Off: `SCC_NO_EXACT_BLOCKS=1`.
+- `SCC_RESOLVE_LOG=1` lists the paint jobs; `SCC_DUMP_BLOCKS=1` with `SCC_DUMP_RESOLVES=<folder>` saves the packed ones.
+
+## Installs that fail
+
+Tested causes, all handled by Setup from 0.1.1: an old CMake, Python or other tool on the PC; the Microsoft Store's python.exe placeholder first on PATH; GitHub's limit of 60 questions an hour for one address (known versions are used then); a drive or folder Git distrusts ("dubious ownership"); disc or folder names outside the PC's code page; a file that isn't a disc image. Not a cause: memory (about 110 MB for the largest generated file) and Git's line ending setting. A failed install leaves `setup.log` in the install folder, and Setup offers to show it.
