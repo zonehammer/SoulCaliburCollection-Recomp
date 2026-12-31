@@ -3596,6 +3596,9 @@ namespace scc::renderer
             if (const char* v = std::getenv("SCC_READBACK_SMALL"))
                 exposure = std::atoi(v);
             xe::gpu::d3d12::scc_readback_small = exposure;
+            // V paints its fighters' textures and reads them back for the smallest sizes.
+            xe::gpu::d3d12::scc_readback_paint =
+                GAME_SC && !GAME_SC4 && !std::getenv("SCC_NO_PAINT_READBACK");
         }
         // Occlusion queries: Xenia answers them with a fixed sample count.
         // SCC_OCCLUSION_SAMPLES=<n> sets it (diagnostics: the Fracture camera).
