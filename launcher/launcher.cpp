@@ -13,6 +13,7 @@
 #include "theme.h"
 #include "menu_ui.h"
 #include "stfs.h"
+#include "wine.h"
 #include <windows.h>
 #include <commdlg.h>
 #include <shlobj.h>
@@ -1034,9 +1035,37 @@ namespace
         DestroyWindow(s_window);
         return true;
     }
-    // This is a source folder that Setup can build in, else says what to do.
-    bool CanBuildHere()
+    // Under Proton or Wine, Setup can't build (launcher/wine.h): the build is made on Linux, with
+    // tools/build.py in the source folder this launcher was built in. Says how; false.
+    bool SayLinuxBuild(const std::wstring& what)
     {
+        std::error_code ec;
+        fs::path source;
+        for (fs::path dir = s_dir; !dir.empty(); dir = dir.parent_path())
+        {
+            if (fs::exists(dir / L"tools" / L"build.py", ec))
+            {
+                source = dir;
+                break;
+            }
+            if (dir == dir.parent_path())
+                break;
+        }
+        std::wstring folder = source.empty() ? L"<the source folder>" : scc::wine::LinuxPath(source);
+        std::wstring text =
+            L"Under Proton, " + what + L" from a Linux terminal (in your distrobox, if you built in one):\n\n    cd \"" +
+            folder + L"\"\n    git pull\n    python3 tools/fetch_deps.py\n    python3 tools/build.py\n\nTo add a game, "
+            L"give its disc image: python3 tools/build.py --iso <disc.iso>. Close the games first; then start the "
+            L"launcher again. The steps are in docs/linux.md there.";
+        MessageBoxW(s_window, text.c_str(), L"SoulCalibur Collection Launcher", MB_OK | MB_ICONINFORMATION);
+        return false;
+    }
+
+    // This is a source folder that Setup can build in, else says what to do.
+    bool CanBuildHere(const std::wstring& what)
+    {
+        if (scc::wine::Running())
+            return SayLinuxBuild(what);
         std::error_code ec;
         if (fs::exists(s_dir.parent_path().parent_path() / L".git", ec) && fs::exists(s_dir / L"SCCSetup.exe", ec))
             return true;
@@ -1051,7 +1080,7 @@ namespace
 
     void UpdateNow()
     {
-        if (!CanBuildHere() ||
+        if (!CanBuildHere(L"updates are built") ||
             MessageBoxW(s_window,
                         L"Update to the latest version?\n\nThe launcher closes, Setup downloads the new code and "
                         L"rebuilds (a few minutes, longer if the tools have to be downloaded again), then the launcher "
@@ -1065,7 +1094,7 @@ namespace
     // The other game, later: its disc image goes to Setup, which adds it to this install.
     void AddGame(const Game& g)
     {
-        if (!CanBuildHere() ||
+        if (!CanBuildHere(L"games are added") ||
             MessageBoxW(s_window,
                         ((g.files ? L"Finish installing " : L"Add ") + std::wstring(g.name) + L"?\n\n" +
                          (g.files ? L"Its files are here already. " : L"Choose your own disc image (.iso) of it next. ") +
