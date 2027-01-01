@@ -54,6 +54,7 @@
 
 #include "maintenance.h"
 #include "theme.h"
+#include "wine.h"
 
 namespace fs = std::filesystem;
 
@@ -1258,6 +1259,27 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
             else if (args[i].rfind(L"--game=", 0) == 0) games.push_back(args[i].substr(7));
             else if (args[i] == L"--game" && i + 1 < args.size()) games.push_back(args[++i]);
             else if (args[i] == L"--out" && i + 1 < args.size()) out = args[++i];
+        }
+        // Under Proton or Wine the build can't be made here (no tar.exe to unpack the tools, among others):
+        // say how it's made on Linux instead of failing half way.
+        if (scc::wine::Running())
+        {
+            const std::wstring why =
+                L"Setup can't build the games under Proton or Wine: it needs Windows' own tools (tar.exe to unpack "
+                L"what it downloads, among others), which Wine doesn't have.\n\n"
+                L"On Linux (Bazzite, Steam Deck, ...) build them from a terminal with tools/build.py, in a distrobox "
+                L"or on the system itself, then start the launcher it builds with Proton. The commands are in "
+                L"docs/linux.md:\n" + std::wstring(scc::wine::kLinuxGuide);
+            if (prepare)
+            {
+                s_headless = true;
+                OpenStdout();
+                Print(why);
+                return 1;
+            }
+            if (MessageBoxW(nullptr, (why + L"\n\nOpen it?").c_str(), kTitle, MB_YESNO | MB_ICONINFORMATION) == IDYES)
+                ShellExecuteW(nullptr, L"open", scc::wine::kLinuxGuide, nullptr, nullptr, SW_SHOWNORMAL);
+            return 1;
         }
         if (prepare)
         {

@@ -154,6 +154,9 @@ def check_discs(args):
     """A wrong disc is said before anything is downloaded."""
     if args.iso:
         step("Your disc images")
+        for source in args.iso:
+            if not os.path.exists(source):
+                sys.exit(f"\n{source} doesn't exist. Check the path (in quotes if it has spaces).")
         run([sys.executable, os.path.join(REPO, "tools", "prepare_game.py"), "--check"] + args.iso)
 
 
@@ -341,8 +344,9 @@ def main_linux(args):
     mingw = find_llvm_mingw_linux(args.llvm_mingw)
     if not mingw:
         sys.exit("\nllvm-mingw not found. Download the Linux build (llvm-mingw-<date>-ucrt-ubuntu-*-x86_64.tar.xz from\n"
-                 "https://github.com/mstorsjo/llvm-mingw/releases), unpack it and pass --llvm-mingw <folder>,\n"
-                 "or run tools/setup_linux.py, which does all of this.")
+                 "https://github.com/mstorsjo/llvm-mingw/releases) and unpack it in your home folder (found there by\n"
+                 "itself) or pass --llvm-mingw <folder>; docs/linux.md has the command. Or run tools/setup_linux.py,\n"
+                 "which does all of this.")
     print(f"   llvm-mingw: {mingw}")
     host_cc = os.environ.get("CC") or "clang"
     host_cxx = os.environ.get("CXX") or "clang++"

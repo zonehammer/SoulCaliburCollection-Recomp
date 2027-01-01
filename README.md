@@ -89,6 +89,8 @@ the disc images: about 10 GB for IV, 13 GB for V, 18 GB for both.
 3. Start **SoulCalibur Collection Recompiled** from the desktop shortcut and pick a game. While playing, F1
    (or Back + Start on a controller) opens the settings.
 
+On Linux (Bazzite, Steam Deck), Setup doesn't work under Proton: see [docs/linux.md](docs/linux.md).
+
 ### Adding the other game
 
 Choose it in the launcher and pick its disc image. Or run Setup again with the same folder.
@@ -117,7 +119,8 @@ Choose it in the launcher and pick its disc image. Or run Setup again with the s
 3. Run `build\runtime\SCCLauncher.exe`, or a game directly: `SC4Recomp.exe`, `SC5Recomp.exe`. Problems: include
    `sc4.log` or `sc5.log` (next to them).
 
-On Linux (Steam Deck, Bazzite), `tools/setup_linux.py` builds the same programs for Proton. Not tested yet.
+On Linux (Bazzite, Steam Deck, other distros), SCCSetup.exe can't build under Proton or Wine. Build in a terminal
+instead (in a distrobox, or not), then play with Proton: [docs/linux.md](docs/linux.md).
 
 ## How it works
 
